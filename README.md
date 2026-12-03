@@ -124,13 +124,6 @@ O botão **Diagnóstico** verifica tudo e mostra o comando de instalação para 
 
 Para gerar o AppImage localmente: `./build.sh` (requer `squashfs-tools`).
 
-### Lançar uma versão
-
-No GitHub, vá em **Releases → Draft a new release**, crie a tag (ex.: `v1.0.1`) e publique.
-O GitHub Actions roda os testes, gera o AppImage com essa versão e anexa o arquivo à release
-automaticamente (`.github/workflows/release.yml`). A cada envio para `main`, os testes rodam
-sozinhos (`.github/workflows/tests.yml`).
-
 ## Licença
 
 GPL-3.0 — veja [LICENSE](LICENSE). Os ícones de reserva em `data/icons` são do tema Breeze do KDE
