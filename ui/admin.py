@@ -40,7 +40,7 @@ class AdminTaskWorker(QThread):
     """Executa, já como root, as leituras privilegiadas em sequência."""
     result = Signal(str, object)
 
-    def __init__(self, admin, disks, mem_type, tasks=("modules", "dmidecode", "spd", "serials", "smart")):
+    def __init__(self, admin, disks, mem_type, tasks=("modules", "dmidecode", "spd", "kmsg", "serials", "smart")):
         super().__init__()
         self.admin, self.disks, self.mem_type, self.tasks = admin, disks, mem_type, tasks
 
@@ -59,6 +59,9 @@ class AdminTaskWorker(QThread):
             if r.get("rc") not in (0, None) and not mods and r.get("err"):
                 msg = r["err"]
             self.result.emit("spd", (mods, msg))
+        if "kmsg" in self.tasks:
+            r = c.call("kmsg")
+            self.result.emit("kmsg", r.get("out", "") if r.get("rc") == 0 else "")
         if "serials" in self.tasks:
             r = c.call("serials")
             self.result.emit("serials", r.get("data") or {})

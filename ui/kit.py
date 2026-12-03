@@ -1,32 +1,33 @@
-"""Componentes visuais reutilizáveis: botões por tipo, barra de uso, diálogos e mensagens."""
+"""Componentes visuais reutilizáveis no padrão KDE: botões, barra de uso, diálogos e mensagens."""
 from __future__ import annotations
 
 import os
 import tempfile
 
-from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QImage, QLinearGradient, QPainter, QPixmap, QPolygonF
-from PySide6.QtWidgets import (QAbstractButton, QCheckBox, QDialog, QFrame, QHBoxLayout, QHeaderView, QLabel,
-                               QPushButton,
-                               QSizePolicy, QVBoxLayout, QWidget)
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt
+from PySide6.QtGui import QColor, QImage, QPainter, QPixmap, QPolygonF
+from PySide6.QtWidgets import (QCheckBox, QDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy,
+                               QVBoxLayout, QWidget)
 
-ACCENT = "#66c0f4"
+from ui.theme import T, icon, mix
 
 
 # ---------------------------------------------------------------- botões
 def set_kind(button, kind):
-    """Muda o tipo visual de um botão (padrão, green, blue, danger, cancel, tool, nav, pill)."""
+    """Muda o tipo visual de um botão (padrão, green/blue = ação sugerida, danger, tool, status)."""
     button.setProperty("kind", kind or "")
     button.style().unpolish(button)
     button.style().polish(button)
     return button
 
 
-def btn(text, kind=None, slot=None, parent=None):
+def btn(text, kind=None, slot=None, parent=None, icon_name=None):
     b = QPushButton(text, parent)
     if kind:
         b.setProperty("kind", kind)
-    b.setCursor(Qt.PointingHandCursor)
+    if icon_name:
+        b.setIcon(icon(icon_name))
+        b.setIconSize(QSize(16, 16))
     if slot:
         b.clicked.connect(slot)
     return b
@@ -36,70 +37,40 @@ def vsep():
     s = QFrame()
     s.setObjectName("vsep")
     s.setFixedWidth(1)
-    s.setFixedHeight(22)
+    s.setFixedHeight(20)
     return s
 
 
-class _HandCursor(QObject):
-    """Ajustes globais aplicados quando cada widget é preparado: cursor de mão em botões e
-    títulos de colunas em MAIÚSCULAS (o QSS não tem text-transform)."""
-
-    def eventFilter(self, obj, ev):
-        if ev.type() == QEvent.Polish:
-            if isinstance(obj, QAbstractButton):
-                obj.setCursor(Qt.PointingHandCursor)
-            elif isinstance(obj, QHeaderView) and obj.orientation() == Qt.Horizontal and not obj.property("_upper"):
-                obj.setProperty("_upper", True)
-                m = obj.model()
-                if m is not None:
-                    m.headerDataChanged.connect(lambda o, a, b, m=m: _upper_headers(m, o, a, b))
-                    m.columnsInserted.connect(lambda _p, a, b, m=m: _upper_headers(m, Qt.Horizontal, a, b))
-                    _upper_headers(m, Qt.Horizontal, 0, m.columnCount() - 1)
-        return False
-
-
-def _upper_headers(model, orient, first, last):
-    if orient != Qt.Horizontal:
-        return
-    for s in range(max(first, 0), last + 1):
-        t = model.headerData(s, Qt.Horizontal, Qt.DisplayRole)
-        if isinstance(t, str) and t != t.upper():
-            model.setHeaderData(s, Qt.Horizontal, t.upper(), Qt.DisplayRole)
-
-
-_hand = None
+def polish_tree(root):
+    """Mantida por compatibilidade (o estilo KDE não precisa de ajustes por widget)."""
 
 
 def install_hand_cursor(app):
-    global _hand
-    if _hand is None:
-        _hand = _HandCursor(app)
-        app.installEventFilter(_hand)
+    """Mantida por compatibilidade."""
 
 
-# ---------------------------------------------------------------- setas do combobox (PNG em tempo de execução)
-def arrow_png(color=ACCENT):
-    path = os.path.join(tempfile.gettempdir(), f"hwscope-arrow-{color.strip('#')}.png")
+# ---------------------------------------------------------------- seta do combobox (PNG em tempo de execução)
+def arrow_png(color):
+    path = os.path.join(tempfile.gettempdir(), f"hwscope-arrow-{QColor(color).name().strip('#')}.png")
     if not os.path.exists(path):
-        img = QImage(20, 12, QImage.Format_ARGB32)
+        img = QImage(18, 10, QImage.Format_ARGB32)
         img.fill(Qt.transparent)
         p = QPainter(img)
         p.setRenderHint(QPainter.Antialiasing)
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor(color))
-        p.drawPolygon(QPolygonF([QPointF(2, 2), QPointF(18, 2), QPointF(10, 10)]))
+        pen = p.pen()
+        pen.setColor(QColor(color))
+        pen.setWidthF(2.0)
+        p.setPen(pen)
+        p.drawPolyline(QPolygonF([QPointF(2, 2), QPointF(9, 8), QPointF(16, 2)]))
         p.end()
         img.save(path)
     return path.replace(os.sep, "/")
 
 
-# ---------------------------------------------------------------- barra de uso / progresso (8 px)
+# ---------------------------------------------------------------- barra de uso
 class UsageBar(QWidget):
-    """Barra fina de 8 px com o texto à direita. Mesma interface usada do QProgressBar
+    """Barra fina com o texto à direita. Mesma interface do QProgressBar
     (setRange/setValue/setFormat). Em barras de uso, acima de 90 % fica vermelha."""
-
-    BLUE = ("#47bfff", "#1a44c2")
-    RED = ("#ff6b6b", "#c43d3d")
 
     def __init__(self, usage=False, parent=None):
         super().__init__(parent)
@@ -142,7 +113,7 @@ class UsageBar(QWidget):
         self._label.setVisible(on)
 
     def set_colors(self, c1, c2=None):
-        """Cores fixas para o preenchimento (ex.: bateria). None volta ao padrão."""
+        """Cor fixa para o preenchimento (ex.: bateria). None volta ao padrão."""
         self._colors = (c1, c2 or c1) if c1 else None
         self._track.update()
 
@@ -154,7 +125,7 @@ class _Track(QWidget):
     def __init__(self, bar):
         super().__init__(bar)
         self.bar = bar
-        self.setFixedHeight(8)
+        self.setFixedHeight(6)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 
     def paintEvent(self, ev):
@@ -162,24 +133,23 @@ class _Track(QWidget):
         p.setRenderHint(QPainter.Antialiasing)
         r = QRectF(self.rect())
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor("#0f1620"))
-        p.drawRoundedRect(r, 4, 4)
+        p.setBrush(QColor(mix(T.window, T.text, 0.16)))
+        p.drawRoundedRect(r, 3, 3)
         f = self.bar.frac()
         if f <= 0:
             return
-        c = self.bar._colors or (self.bar.RED if self.bar.usage and f > 0.9 else self.bar.BLUE)
-        fr = QRectF(r.x(), r.y(), max(r.width() * f, 8), r.height())
-        g = QLinearGradient(fr.topLeft(), fr.topRight())
-        g.setColorAt(0, QColor(c[0]))
-        g.setColorAt(1, QColor(c[1]))
-        p.setBrush(g)
-        p.drawRoundedRect(fr, 4, 4)
+        if self.bar._colors:
+            c = self.bar._colors[0]
+        else:
+            c = T.bad if self.bar.usage and f > 0.9 else T.accent
+        p.setBrush(QColor(c))
+        p.drawRoundedRect(QRectF(r.x(), r.y(), max(r.width() * f, 6), r.height()), 3, 3)
 
 
 # ---------------------------------------------------------------- diálogos
 class ScopeDialog(QDialog):
-    """Diálogo padrão do app: cabeçalho com título em maiúsculas, corpo com margens de 22 px
-    e rodapé com os botões alinhados à direita."""
+    """Diálogo padrão do app no estilo KDE: título com ícone opcional no topo do conteúdo,
+    corpo e botões alinhados à direita no rodapé."""
 
     def __init__(self, parent=None, title="", subtitle="", icon=None, width=None):
         super().__init__(parent)
@@ -189,120 +159,178 @@ class ScopeDialog(QDialog):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
 
-        head = QFrame()
-        head.setObjectName("DlgHead")
-        hl = QHBoxLayout(head)
-        hl.setContentsMargins(22, 16, 22, 16)
-        hl.setSpacing(14)
-        if icon is not None:
-            ic = QLabel()
-            ic.setObjectName("dlgIcon")
-            if isinstance(icon, QPixmap):
-                ic.setPixmap(icon.scaled(42, 42, Qt.KeepAspectRatio, Qt.SmoothTransformation))
-            else:
-                ic.setText(str(icon))
-            hl.addWidget(ic, 0, Qt.AlignVCenter)
-        tl = QVBoxLayout()
-        tl.setSpacing(2)
-        self.title_lbl = QLabel(title.upper())
-        self.title_lbl.setObjectName("dlgTitle")
-        f = self.title_lbl.font()
-        f.setPointSizeF(13)
-        f.setBold(True)
-        f.setLetterSpacing(QFont.AbsoluteSpacing, 1.5)
-        self.title_lbl.setFont(f)
-        tl.addWidget(self.title_lbl)
-        self.subtitle_lbl = QLabel(subtitle)
-        self.subtitle_lbl.setObjectName("dlgSub")
-        self.subtitle_lbl.setVisible(bool(subtitle))
-        tl.addWidget(self.subtitle_lbl)
-        hl.addLayout(tl, 1)
-        outer.addWidget(head)
-
         self.body_w = QWidget()
         self.body_w.setObjectName("dlgBody")
         self.body = QVBoxLayout(self.body_w)
-        self.body.setContentsMargins(22, 18, 22, 8)
+        self.body.setContentsMargins(18, 16, 18, 10)
         self.body.setSpacing(12)
+        head = QHBoxLayout()
+        head.setSpacing(12)
+        if icon is not None:
+            ic = QLabel()
+            ic.setObjectName("dlgIcon")
+            pm = icon if isinstance(icon, QPixmap) else None
+            if pm is not None:
+                ic.setPixmap(pm.scaled(40, 40, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            else:
+                ic.setText(str(icon))
+            head.addWidget(ic, 0, Qt.AlignVCenter)
+        tl = QVBoxLayout()
+        tl.setSpacing(1)
+        self.title_lbl = QLabel(title)
+        self.title_lbl.setObjectName("dlgTitle")
+        tl.addWidget(self.title_lbl)
+        self.subtitle_lbl = QLabel(subtitle)
+        self.subtitle_lbl.setObjectName("dlgSub")
+        self.subtitle_lbl.setWordWrap(True)
+        self.subtitle_lbl.setVisible(bool(subtitle))
+        tl.addWidget(self.subtitle_lbl)
+        head.addLayout(tl, 1)
+        self.head = head
+        self.body.addLayout(head)
         outer.addWidget(self.body_w, 1)
 
         foot = QWidget()
         foot.setObjectName("dlgBody")
         self.footer = QHBoxLayout(foot)
-        self.footer.setContentsMargins(22, 10, 22, 18)
-        self.footer.setSpacing(10)
+        self.footer.setContentsMargins(18, 6, 18, 14)
+        self.footer.setSpacing(6)
         self.footer.addStretch()
         outer.addWidget(foot)
         if width:
             self.setFixedWidth(width)
 
-    def add_button(self, text, kind=None, slot=None):
-        b = btn(text, kind, slot)
-        b.setMinimumWidth(120)
+    def add_button(self, text, kind=None, slot=None, icon_name=None):
+        b = btn(text, kind, slot, icon_name=icon_name)
+        b.setMinimumWidth(96)
         self.footer.addWidget(b)
         return b
 
 
-ICONS = {
-    "info": ("i", "#66c0f4"),
-    "warn": ("!", "#ffcf6b"),
-    "error": ("✕", "#ff6b6b"),
-    "ok": ("✓", "#a4d007"),
-}
+ICONS = {"info": "dialog-information", "warn": "dialog-warning", "error": "dialog-error",
+         "ok": "dialog-positive", "danger": "dialog-warning"}
+GLYPH = {"info": ("i", "accent"), "warn": ("!", "warn"), "error": ("✕", "bad"), "ok": ("✓", "good"),
+         "danger": ("!", "bad")}
 
 
-def _round_icon(kind):
-    ch, col = ICONS.get(kind, ICONS["info"])
-    lb = QLabel(ch)
-    lb.setFixedSize(40, 40)
+def _msg_icon(kind):
+    lb = QLabel()
+    lb.setFixedSize(48, 48)
     lb.setAlignment(Qt.AlignCenter)
-    lb.setStyleSheet(f"background:transparent; color:{col}; border:2px solid {col}; border-radius:20px;"
-                     "font-size:19px; font-weight:700;")
+    ic = icon(ICONS.get(kind, "dialog-information"))
+    if not ic.isNull():
+        lb.setPixmap(ic.pixmap(48, 48))
+        return lb
+    ch, key = GLYPH.get(kind, GLYPH["info"])
+    col = getattr(T, key)
+    lb.setText(ch)
+    lb.setStyleSheet(f"color:{col}; border:2px solid {col}; border-radius:22px; font-size:20px; font-weight:700;")
     return lb
 
 
-def _message_dialog(parent, title, text, kind, subtitle=""):
-    d = ScopeDialog(parent, title, subtitle)
-    d.setMinimumWidth(460)
-    row = QHBoxLayout()
-    row.setSpacing(16)
-    row.addWidget(_round_icon(kind), 0, Qt.AlignTop)
+def _message_dialog(parent, title, text, kind):
+    d = ScopeDialog(parent, title)
+    d.setMinimumWidth(440)
+    d.head.insertWidget(0, _msg_icon(kind), 0, Qt.AlignTop)
     lb = QLabel(text)
     lb.setWordWrap(True)
-    lb.setObjectName("dangerText" if kind == "danger" else "msgText")
+    lb.setObjectName("msgText")
     lb.setTextInteractionFlags(Qt.TextSelectableByMouse)
+    # texto alinhado ao título (48 px do ícone + 12 de espaço)
+    row = QHBoxLayout()
+    row.setContentsMargins(60, 0, 0, 0)
     row.addWidget(lb, 1)
     d.body.addLayout(row)
+    d._indent = row
     return d, lb
 
 
 def message(parent, title, text, kind="info", button="OK"):
     """Substitui QMessageBox.information/warning/critical."""
     d, _ = _message_dialog(parent, title, text, kind)
-    d.add_button(button, "blue" if kind != "error" else "cancel", d.accept).setDefault(True)
+    d.add_button(button, None, d.accept).setDefault(True)
     d.exec()
 
 
-def ask(parent, title, text, confirm="CONFIRMAR", kind="warn", confirm_kind="green",
-        cancel="CANCELAR", danger_text=None, check_text=None):
-    """Pergunta com CANCELAR à esquerda do botão de confirmação. Retorna True se confirmado.
+def ask(parent, title, text, confirm="Confirmar", kind="warn", confirm_kind="green",
+        cancel="Cancelar", danger_text=None, check_text=None):
+    """Pergunta com o botão de confirmação à esquerda do Cancelar (ordem do KDE).
+    Retorna True se confirmado.
 
-    danger_text: aviso extra em vermelho claro. check_text: exige marcar a caixa para liberar."""
+    danger_text: aviso extra em vermelho. check_text: exige marcar a caixa para liberar."""
     d, _ = _message_dialog(parent, title, text, kind)
-    if danger_text:
-        dl = QLabel(danger_text)
-        dl.setWordWrap(True)
-        dl.setObjectName("dangerText")
-        d.body.addWidget(dl)
-    chk = None
-    if check_text:
-        chk = QCheckBox(check_text)
-        d.body.addWidget(chk)
-    d.add_button(cancel, "cancel", d.reject)
+    for extra in (danger_text, check_text):
+        if not extra:
+            continue
+        if extra is danger_text:
+            w = QLabel(danger_text)
+            w.setWordWrap(True)
+            w.setObjectName("dangerText")
+        else:
+            w = chk = QCheckBox(check_text)
+        row = QHBoxLayout()
+        row.setContentsMargins(60, 0, 0, 0)
+        row.addWidget(w, 1)
+        d.body.addLayout(row)
+    chk = d.findChild(QCheckBox)
     ok = d.add_button(confirm, confirm_kind, d.accept)
+    d.add_button(cancel, None, d.reject)
     if chk is not None:
         ok.setEnabled(False)
         chk.toggled.connect(ok.setEnabled)
     else:
         ok.setDefault(True)
     return d.exec() == QDialog.Accepted
+
+
+# ---------------------------------------------------------------- causa de um problema + solução
+class CauseBox(QFrame):
+    """Mensagem embutida (estilo KMessageWidget) que informa o erro detectado e a linha do log do
+    kernel que o comprova. Só informa: não sugere mudanças no sistema."""
+
+    ICON = {"info": "dialog-information", "warn": "dialog-warning", "bad": "dialog-error"}
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("Cause")
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(12, 10, 12, 10)
+        lay.setSpacing(12)
+        self.icon = QLabel()
+        self.icon.setFixedSize(32, 32)
+        lay.addWidget(self.icon, 0, Qt.AlignTop)
+        col = QVBoxLayout()
+        col.setSpacing(4)
+        self.title = QLabel()
+        self.title.setObjectName("causeTitle")
+        self.title.setWordWrap(True)
+        col.addWidget(self.title)
+        self.text = QLabel()
+        self.text.setWordWrap(True)
+        self.text.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        col.addWidget(self.text)
+        self.evidence = QLabel()
+        self.evidence.setObjectName("causeEvidence")
+        self.evidence.setWordWrap(True)
+        self.evidence.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        col.addWidget(self.evidence)
+        lay.addLayout(col, 1)
+        self.cause = None
+        self.hide()
+
+    def set_cause(self, c):
+        self.cause = c
+        if not c:
+            self.hide()
+            return
+        self.setProperty("level", c.get("level", "info"))
+        self.style().unpolish(self)
+        self.style().polish(self)
+        ic = icon(self.ICON.get(c.get("level"), "dialog-information"))
+        self.icon.setPixmap(ic.pixmap(32, 32) if not ic.isNull() else QPixmap())
+        self.title.setText(c["title"])
+        self.text.setText(c["text"])
+        ev = c.get("evidence") or []
+        self.evidence.setText("Do log do kernel: " + ev[0] if ev else "")
+        self.evidence.setVisible(bool(ev))
+        self.show()

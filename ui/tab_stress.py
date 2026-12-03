@@ -67,7 +67,7 @@ class StressTab(QWidget):
         tg = QGroupBox("Temperatura da CPU (°C)")
         tl = QVBoxLayout(tg)
         tl.setContentsMargins(10, 18, 10, 10)
-        self.g_temp = Sparkline("#ff5d5d", maxlen=900, fixed_max=110)
+        self.g_temp = Sparkline("temp", maxlen=900, fixed_max=110)
         self.g_temp.setMinimumHeight(150)
         tl.addWidget(self.g_temp)
         left.addWidget(tg, 1)
@@ -84,7 +84,7 @@ class StressTab(QWidget):
         pg = QGroupBox("Potência (W)")
         pl = QVBoxLayout(pg)
         pl.setContentsMargins(10, 18, 10, 10)
-        self.g_pw = Sparkline("#f5c542", maxlen=900)
+        self.g_pw = Sparkline(T.warn, maxlen=900)
         self.g_pw.setMinimumHeight(80)
         pl.addWidget(self.g_pw)
         left.addWidget(pg)
@@ -135,13 +135,13 @@ class StressTab(QWidget):
             if not ask(self, "Sem sensor de temperatura",
                        "Não foi encontrado sensor de temperatura da CPU, então o teste NÃO terá parada "
                        "automática por temperatura.\n\nDeseja continuar mesmo assim?",
-                       confirm="CONTINUAR", kind="warn", confirm_kind="danger"):
+                       confirm="Continuar", kind="warn", confirm_kind="danger"):
                 return
         if self.LIMITS[self.limit.currentIndex()] is None and self.mode.currentIndex() != 3:
             if not ask(self, "Sem limite de temperatura",
                        "O teste NÃO vai parar por temperatura. A própria CPU ainda reduz o clock ou "
                        "desliga o PC se atingir o limite de segurança dela.",
-                       confirm="INICIAR MESMO ASSIM", kind="warn", confirm_kind="danger",
+                       confirm="Iniciar mesmo assim", kind="warn", confirm_kind="danger",
                        danger_text="Temperaturas altas por muito tempo não são recomendadas. Acompanhe o teste.",
                        check_text="Entendo o risco e vou acompanhar o teste"):
                 return
@@ -173,7 +173,7 @@ class StressTab(QWidget):
         set_kind(self.btn, "cancel")
         for w_ in (self.mode, self.dur, self.limit):
             w_.setEnabled(False)
-        self.st.set("Estado", f"Em execução ({threads} threads" + (f", {mem_mb:,} MB de RAM)".replace(",", ".") if mem_mb else ")"), "#ff8a3d")
+        self.st.set("Estado", f"Em execução ({threads} threads" + (f", {mem_mb:,} MB de RAM)".replace(",", ".") if mem_mb else ")"), T.warn)
         self.st.set("RAM testada", "—" if not mem_mb else "alocando…")
         self.st.set("Erros de RAM", "—" if not mem_mb else "0")
 
@@ -230,11 +230,11 @@ class StressTab(QWidget):
         if self.clk_start and len(self.clocks) >= 10:
             recent = sum(self.clocks[-10:]) / 10
             drop = max(0.0, (self.clk_start - recent) / self.clk_start * 100)
-            self.st.set("Queda de clock", f"{drop:.1f} %", "#ff5d5d" if drop > 10 else "#f5c542" if drop > 4 else "#4fd18b")
+            self.st.set("Queda de clock", f"{drop:.1f} %", T.bad if drop > 10 else T.warn if drop > 4 else T.good)
         tc = stress.throttle_count(hw.ROOT)
         if tc is not None and self.throttle0 is not None:
             ev = tc - self.throttle0
-            self.st.set("Limitação térmica (eventos)", ev, "#ff5d5d" if ev else "#4fd18b")
+            self.st.set("Limitação térmica (eventos)", ev, T.bad if ev else T.good)
         else:
             self.st.set("Limitação térmica (eventos)", "— (contador não exposto; veja a queda de clock)")
         self.st.set("Potência", fmt(pw, "W", 1) if pw else need_admin(
@@ -249,7 +249,7 @@ class StressTab(QWidget):
         if self.mem_mode:
             passes, errs, mb = self.mem
             self.st.set("RAM testada", f"{mb:,} MB · {passes} passada(s)".replace(",", ".") if mb else "alocando…")
-            self.st.set("Erros de RAM", errs, "#ff5d5d" if errs else "#4fd18b")
+            self.st.set("Erros de RAM", errs, T.bad if errs else T.good)
         # condições de parada
         if t is not None and self.limit_c is not None and t >= self.limit_c:
             self.finish(f"Parado: temperatura atingiu {t:.0f} °C (limite {self.limit_c} °C)")
@@ -290,19 +290,19 @@ class StressTab(QWidget):
         if self.mem_mode:
             parts.append(f"{self.mem[1]} erro(s) de RAM em {self.mem[0]} passada(s)")
         if reason.startswith("Parado") and "erro" in reason:
-            col, verdict = "#ff5d5d", "✖ Instável — erros de memória. Rode o MemTest86 e verifique XMP/EXPO."
+            col, verdict = T.bad, "✖ Instável — erros de memória. Rode o MemTest86 e verifique XMP/EXPO."
         elif reason.startswith("Parado"):
-            col, verdict = "#ff5d5d", "✖ Temperatura alta — verifique cooler, pasta térmica e fluxo de ar do gabinete."
+            col, verdict = T.bad, "✖ Temperatura alta — verifique cooler, pasta térmica e fluxo de ar do gabinete."
         elif reason.startswith("O processo"):
-            col, verdict = "#ff5d5d", "✖ O teste não pôde continuar."
+            col, verdict = T.bad, "✖ O teste não pôde continuar."
         elif drop is not None and drop > 10:
-            col, verdict = "#f5c542", "⚠ Estável, mas o clock caiu bastante sob carga (provável limitação térmica ou de energia)."
+            col, verdict = T.warn, "⚠ Estável, mas o clock caiu bastante sob carga (provável limitação térmica ou de energia)."
         elif mx is not None and mx >= 90:
-            col, verdict = "#f5c542", "⚠ Estável, mas a temperatura ficou muito alta."
+            col, verdict = T.warn, "⚠ Estável, mas a temperatura ficou muito alta."
         elif reason == "Concluído":
-            col, verdict = "#4fd18b", "✔ Estável — sem erros e temperatura dentro do normal."
+            col, verdict = T.good, "✔ Estável — sem erros e temperatura dentro do normal."
         else:
-            col, verdict = "#8a93a3", "Teste interrompido antes do fim."
+            col, verdict = T.muted, "Teste interrompido antes do fim."
         c = QColor(col)
         self.banner.setText(f"{verdict}\n" + " · ".join(parts))
         self.banner.setStyleSheet(f"background:rgba({c.red()},{c.green()},{c.blue()},40); border:1px solid {col};"

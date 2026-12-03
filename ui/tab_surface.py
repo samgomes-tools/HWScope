@@ -14,7 +14,7 @@ from core import surface
 from core.hwinfo import human_bytes
 from ui.kit import ask, message, set_kind
 from ui.common import InfoGroup, bar, scroll
-from ui.theme import T
+from ui.theme import T, mix
 
 
 class SurfaceWorker(QThread):
@@ -130,14 +130,14 @@ class BlockGrid(QWidget):
             y = gap + (i // self.cols) * ch
             v = self.state[i]
             if v is None:
-                col = QColor("#262c36") if i != self.current else QColor("#4a5568")
+                col = QColor(mix(T.window, T.text, 0.10)) if i != self.current else QColor(mix(T.window, T.text, 0.35))
             elif v == "err":
                 col = QColor(surface.ERR_COLOR)
             else:
                 col = QColor(surface.CLASSES[v][1])
             p.fillRect(QRectF(x, y, cw - gap, ch - gap), col)
             if v == "err":
-                p.setPen(QPen(QColor("#ffffff"), 1.2))
+                p.setPen(QPen(QColor(T.view), 1.2))
                 p.drawLine(QPointF(x + 2, y + 2), QPointF(x + cw - gap - 2, y + ch - gap - 2))
                 p.drawLine(QPointF(x + cw - gap - 2, y + 2), QPointF(x + 2, y + ch - gap - 2))
         p.end()
@@ -342,7 +342,7 @@ class SurfaceTab(QWidget):
             r = ask(self, "Modo administrador",
                     "Ler o disco diretamente exige permissão de administrador.\n\n"
                     "Ativar o Modo administrador agora? (a senha é pedida uma única vez)",
-                    confirm="ATIVAR", kind="info", confirm_kind="green")
+                    confirm="Ativar", kind="info", confirm_kind="green")
             if r and self.admin:
                 self._pending = True
                 self.admin.start()
@@ -424,8 +424,8 @@ class SurfaceTab(QWidget):
 
     def _failed(self, msg):
         self._end_ui()
-        self.stats.set("Progresso", "não iniciado", "#ff5d5d")
-        self._banner(f"Não foi possível ler o disco: {msg}", "#ff5d5d")
+        self.stats.set("Progresso", "não iniciado", T.bad)
+        self._banner(f"Não foi possível ler o disco: {msg}", T.bad)
 
     def _finished(self, rc):
         self._end_ui()
@@ -435,13 +435,13 @@ class SurfaceTab(QWidget):
         slow = self.hist[4]
         if self.hist[5]:
             self.result = f"✖ {self.hist[5]} bloco(s) de 1 MiB com erro de leitura · {nbad} setor(es) de 512 B ilegíveis"
-            self._banner(self.result + ". Faça backup e confira o SMART (aba Discos → Informações e saúde).", "#ff5d5d")
+            self._banner(self.result + ". Faça backup e confira o SMART (aba Discos → Informações e saúde).", T.bad)
         elif slow:
             self.result = f"⚠ Nenhum erro, mas {slow} bloco(s) muito lentos (≥ 500 ms) — possíveis setores fracos"
-            self._banner(self.result + ".", "#f5c542")
+            self._banner(self.result + ".", T.warn)
         else:
             self.result = "✔ Nenhum setor defeituoso encontrado" + (" (verificação interrompida)" if cancelled else "")
-            self._banner(self.result + ".", "#4fd18b")
+            self._banner(self.result + ".", T.good)
         if cancelled:
             self.stats.set("Progresso", f"interrompido em {self.done_cells / self.NCELL * 100:.1f} %")
 

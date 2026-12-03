@@ -37,7 +37,10 @@ def test_main_window_runs():
     app.exec()
     assert w.last, "o coletor não enviou dados"
     assert not hasattr(w, "theme_box"), "não deve haver seletor de tema"
-    assert theme.T.name == "HWScope"
+    # barra lateral: 11 páginas + 2 títulos de seção; o título da página acompanha a seleção
+    assert w.sidebar.count() == w.tabs.count() + 2
+    w.tabs.setCurrentIndex(1)
+    assert w.page_title.text() == "CPU" and w.sidebar.currentItem().text() == "CPU"
     assert "Vermeer" in w.cpu.proc.fields["Codinome"].text()
     w.shutdown()
     sys.excepthook = old_hook

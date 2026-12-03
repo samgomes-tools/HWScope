@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QGroupBox, QHBoxLay
 from core import hwinfo as hw
 from core.hwinfo import human_bytes
 from ui.common import InfoGroup, Sparkline, bar, fmt, scroll, temp_color
+from ui.kit import CauseBox
 from ui.theme import T
 
 
@@ -205,9 +206,12 @@ class SpdTab(QWidget):
         top.addWidget(self.combo)
         top.addStretch()
         L.addLayout(top)
+        self.cause = CauseBox()
+        L.addWidget(self.cause)
         self.note = QLabel("")
         self.note.setObjectName("muted")
         self.note.setWordWrap(True)
+        self.note.setTextInteractionFlags(Qt.TextSelectableByMouse)
         L.addWidget(self.note)
         self.info = InfoGroup("Módulo", cols=2)
         for k in ("Tipo", "Tamanho do módulo", "Largura de banda máx.", "Tipo de módulo", "Fabricante do módulo",
@@ -235,31 +239,27 @@ class SpdTab(QWidget):
 
     def set_static(self, mods, msg):
         self.mods = mods or []
+        self.msg = msg or ""
         self.combo.blockSignals(True)
         self.combo.clear()
         for m in self.mods:
             self.combo.addItem(f"SPD {m.get('address')} — {m.get('type')} {human_bytes(m.get('size')) if m.get('size') else ''}")
         self.combo.blockSignals(False)
+        self.combo.setEnabled(bool(self.mods))
         if self.mods:
             self.note.setText("Timings JEDEC calculados a partir do SPD; perfis XMP/EXPO quando presentes.")
             self._render(0)
         else:
-            self.note.setText(
-                f"SPD não lido: {msg}\n\n"
-                "Clique em “Modo administrador” no topo: o app carrega os drivers e procura os pentes "
-                "no barramento SMBus automaticamente.\n"
-                "Em placas AMD com DDR4, o barramento SPD (i2c-piix4) só é suportado em kernels recentes; "
-                "em alguns notebooks o acesso é bloqueado pelo fabricante.")
+            # a causa e a solução ficam na caixa acima (show_cause); aqui fica só o registro técnico
+            self.note.setText(f"Registro da leitura: {self.msg}" if self.msg else "")
 
     def apply_admin(self, mods, msg):
         self.set_static(mods, msg)
-        if not mods:
-            self.note.setText(f"SPD não lido mesmo com o Modo administrador ativo: {msg}\n\n"
-                              "Causas comuns: a placa-mãe/notebook bloqueia o barramento SMBus, ou o kernel não "
-                              "suporta o controlador SMBus desta placa. Os dados básicos dos pentes continuam na "
-                              "aba Memória (via dmidecode).")
         if mods:
             self.spd_loaded.emit(mods)
+
+    def show_cause(self, cause):
+        self.cause.set_cause(cause)
 
     def _render(self, i):
         if not (0 <= i < len(self.mods)):

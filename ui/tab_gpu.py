@@ -183,14 +183,14 @@ class GpuTab(QWidget):
         gl = QVBoxLayout(gb)
         gl.setContentsMargins(10, 18, 10, 10)
         self.spark = Sparkline("gpu", fixed_max=100)
-        self.spark.color2 = "#ff5d5d"
+        self.spark.color2 = "temp"
         gl.addWidget(self.spark, 1)
-        lg = themed(QLabel(), lambda w: w.setText(f"<span style='color:{T.gpu}'>━ uso %</span> &nbsp; <span style='color:#ff5d5d'>╌ temperatura °C</span>"))
+        lg = themed(QLabel(), lambda w: w.setText(f"<span style='color:{T.gpu}'>━ uso %</span> &nbsp; <span style='color:{T.temp}'>╌ temperatura °C</span>"))
         lg.setObjectName("muted")
         gl.addWidget(lg)
-        self.spark_p = Sparkline("#f5c542")
+        self.spark_p = Sparkline("write")
         gl.addWidget(self.spark_p, 1)
-        lp = QLabel("<span style='color:#f5c542'>━ consumo W</span>")
+        lp = themed(QLabel(), lambda w: w.setText(f"<span style='color:{T.write}'>━ consumo W</span>"))
         lp.setObjectName("muted")
         gl.addWidget(lp)
         sl.addWidget(gb, 2)

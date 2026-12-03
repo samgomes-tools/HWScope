@@ -6,7 +6,7 @@ import time
 
 from PySide6.QtCore import QObject, QTimer, Signal, Slot
 
-from core import hwinfo as hw
+from core import diagnose, hwinfo as hw
 from core import spd, devices
 
 
@@ -54,6 +54,11 @@ class Collector(QObject):
         except Exception as e:
             static["spd"], static["spd_msg"] = [], str(e)
         static["memgen"] = hw.memory_general(dimms)
+        try:  # mensagens do kernel (sem root, quando o sistema permite) para o diagnóstico
+            static["kmsg"] = diagnose.relevant_lines(diagnose.kernel_log()) if not hw.ROOT else ""
+        except Exception as e:
+            print("kmsg:", e, file=sys.stderr)
+            static["kmsg"] = ""
         self._pm = hw.PowerMeter()
         if hw.psutil:
             hw.psutil.cpu_percent(percpu=True)  # primeira chamada inicializa
@@ -129,14 +134,19 @@ class Collector(QObject):
                 d["cpu_power"] = p
         d["superio"] = hw.superio_name(d["chips"])
         now_d = time.time()
+        # rede/USB a cada 5 s; áudio e DNS/gateway (chamam pactl/resolvectl) a cada 30 s
+        jobs = []
         if now_d - getattr(self, "_dev_t", 0) > 5:
             self._dev_t = now_d
-            for key, fn in (("nets", devices.net_interfaces), ("net_glob", devices.net_globals),
-                            ("usb", devices.usb_devices), ("audio", devices.audio)):
-                try:
-                    d[key] = fn()
-                except Exception as e:
-                    print(key, e, file=sys.stderr)
+            jobs += [("nets", devices.net_interfaces), ("usb", devices.usb_devices)]
+        if now_d - getattr(self, "_dev_slow_t", 0) > 30:
+            self._dev_slow_t = now_d
+            jobs += [("net_glob", devices.net_globals), ("audio", devices.audio)]
+        for key, fn in jobs:
+            try:
+                d[key] = fn()
+            except Exception as e:
+                print(key, e, file=sys.stderr)
         try:
             d["net_ctr"] = devices.net_counters()
             d["bats"], d["ac"] = devices.batteries()

@@ -560,15 +560,30 @@ def _disk_model_for_hwmon(name, devpath):
     return None, None
 
 
-def read_hwmon():
-    chips = []
-    for hw in sorted(glob.glob(P("/sys/class/hwmon/hwmon*")),
+_HWMON_LAYOUT = {"key": None, "t": -1e9, "chips": [], "tz": []}
+
+
+def _hwmon_layout(max_age=30.0):
+    """Estrutura fixa dos sensores (chips, arquivos, nomes e limites). Refeita quando aparece ou
+    some um chip (ex.: o Modo administrador carregou um driver) ou a cada `max_age` s — antes
+    tudo isso era relido a cada atualização da tela."""
+    base = P("/sys/class/hwmon")
+    try:
+        key = (base, tuple(sorted(os.listdir(base))))
+    except OSError:
+        key = (base, ())
+    c = _HWMON_LAYOUT
+    now = time.monotonic()
+    if c["key"] == key and now - c["t"] < max_age:
+        return c["chips"], c["tz"]
+    layout = []
+    for hw in sorted(glob.glob(os.path.join(base, "hwmon*")),
                      key=lambda x: int(re.sub(r"\D", "", os.path.basename(x)) or 0)):
         name = rd(os.path.join(hw, "name"), os.path.basename(hw))
         devpath = _resolve_device(hw)
         kind = _chip_kind(name)
         chip = {"id": os.path.basename(hw), "name": name, "kind": kind, "path": hw,
-                "device": devpath, "sensors": [], "title": name, "block": None, "pci": None}
+                "device": devpath, "title": name, "block": None, "pci": None}
         if kind == "disk":
             blk, model = _disk_model_for_hwmon(name, devpath)
             chip["block"] = blk
@@ -579,7 +594,6 @@ def read_hwmon():
             n = pci_names(rd(os.path.join(devpath, "vendor")), rd(os.path.join(devpath, "device")))
             if n["device"]:
                 chip["title"] = pretty_device_name(n["device"])
-
         try:
             files = os.listdir(hw)
         except OSError:
@@ -589,27 +603,43 @@ def read_hwmon():
             m = re.match(r"^(temp|fan|in|curr|power|freq|energy)(\d+)_(input|average)$", f)
             if m:
                 idxs.setdefault((m.group(1), int(m.group(2))), f)
+        specs = []
         for (typ, i), fname in sorted(idxs.items(), key=lambda x: (list(SENSOR_TYPES).index(x[0][0]), x[0][1])):
             unit, div = SENSOR_TYPES[typ]
-            raw = rd_int(os.path.join(hw, fname))
+            mx = rd_int(os.path.join(hw, f"{typ}{i}_max"))
+            crit = rd_int(os.path.join(hw, f"{typ}{i}_crit"))
+            specs.append((typ, os.path.join(hw, fname), rd(os.path.join(hw, f"{typ}{i}_label")) or f"{typ}{i}",
+                          unit, div, mx / div if mx not in (None, 0) else None,
+                          crit / div if crit not in (None, 0) else None, f"{chip['id']}/{typ}{i}"))
+        layout.append((chip, specs))
+    tz = []
+    for z in sorted(glob.glob(P("/sys/class/thermal/thermal_zone*"))):
+        typ = rd(os.path.join(z, "type"))
+        if typ is not None:
+            tz.append((typ, os.path.join(z, "temp"), f"tz/{os.path.basename(z)}"))
+    c.update(key=key, t=now, chips=layout, tz=tz)
+    return layout, tz
+
+
+def read_hwmon():
+    layout, tzs = _hwmon_layout()
+    chips = []
+    for tmpl, specs in layout:
+        chip = dict(tmpl)
+        chip["sensors"] = []
+        for typ, path, label, unit, div, mx, crit, key in specs:
+            raw = rd_int(path)
             if raw is None:
                 continue
-            label = rd(os.path.join(hw, f"{typ}{i}_label")) or f"{typ}{i}"
             val = raw / div
             if typ == "temp" and (val <= -100 or val >= 250):
                 continue  # leituras inválidas
-            mx = rd_int(os.path.join(hw, f"{typ}{i}_max"))
-            crit = rd_int(os.path.join(hw, f"{typ}{i}_crit"))
-            chip["sensors"].append({
-                "type": typ, "label": label, "value": val, "unit": unit,
-                "max": mx / div if mx not in (None, 0) else None,
-                "crit": crit / div if crit not in (None, 0) else None,
-                "key": f"{chip['id']}/{typ}{i}",
-            })
+            chip["sensors"].append({"type": typ, "label": label, "value": val, "unit": unit,
+                                    "max": mx, "crit": crit, "key": key})
         if chip["sensors"]:
-            if kind == "mem":
+            if chip["kind"] == "mem":
                 n = sum(1 for c in chips if c["kind"] == "mem") + 1
-                chip["title"] = f"Pente {n} ({name})"
+                chip["title"] = f"Pente {n} ({chip['name']})"
                 for s_ in chip["sensors"]:
                     if s_["label"] == "temp1":
                         s_["label"] = "Temperatura"
@@ -618,15 +648,14 @@ def read_hwmon():
     # thermal zones que não aparecem no hwmon (ex.: x86_pkg_temp)
     have = {c["name"] for c in chips}
     tz_sensors = []
-    for tz in sorted(glob.glob(P("/sys/class/thermal/thermal_zone*"))):
-        typ = rd(os.path.join(tz, "type"))
-        t = rd_int(os.path.join(tz, "temp"))
-        if typ is None or t is None or typ in have or typ == "acpitz" and "acpitz" in have:
+    for typ, path, key in tzs:
+        if typ in have or typ == "acpitz" and "acpitz" in have:
             continue
-        if t <= 0 or t > 250000:
+        t = rd_int(path)
+        if t is None or t <= 0 or t > 250000:
             continue
         tz_sensors.append({"type": "temp", "label": typ, "value": t / 1000.0, "unit": "°C",
-                           "max": None, "crit": None, "key": f"tz/{os.path.basename(tz)}"})
+                           "max": None, "crit": None, "key": key})
     if tz_sensors:
         k = "cpu" if any(s["label"] in ("x86_pkg_temp", "cpu-thermal", "cpu_thermal") for s in tz_sensors) else "board"
         chips.append({"id": "thermal", "name": "thermal_zone", "kind": k,
@@ -882,13 +911,18 @@ def _pcie_gen(speed):
     return f"PCIe {gen}.0 ({speed.split(' PCIe')[0]})" if gen else speed
 
 
-def gpus(hwmon_chips=None):
-    nv = nvidia_smi()
-    nvx = nvidia_smi_extra() if nv else {}
-    seen_pci = set()
-    result = []
-    cards = sorted(glob.glob(P("/sys/class/drm/card[0-9]*")))
-    for card in cards:
+_GPU_CARDS = {"t": -1e9, "cards": []}
+
+
+def _gpu_cards(max_age=60.0):
+    """Placas de vídeo e seus dados fixos (nome, IDs, BIOS, VRAM total...). Lidos uma vez
+    e revistos a cada `max_age` s, em vez de a cada atualização da tela."""
+    c = _GPU_CARDS
+    now = time.monotonic()
+    if now - c["t"] < max_age:
+        return c["cards"]
+    seen_pci, cards = set(), []
+    for card in sorted(glob.glob(P("/sys/class/drm/card[0-9]*"))):
         if "-" in os.path.basename(card):
             continue
         dev = os.path.join(card, "device")
@@ -905,7 +939,7 @@ def gpus(hwmon_chips=None):
         drv_link = os.path.join(dev, "driver")
         driver = os.path.basename(os.path.realpath(drv_link)) if os.path.exists(drv_link) else None
         vshort = VENDOR_SHORT.get(_hex(vid) or "", names["vendor"] or vid)
-        g = {
+        static = {
             "card": os.path.basename(card),
             "pci": addr,
             "vendor": vshort,
@@ -918,27 +952,41 @@ def gpus(hwmon_chips=None):
             "revision": rd(os.path.join(dev, "revision")),
             "driver": driver,
             "driver_version": rd(P(f"/sys/module/{driver}/version")) if driver else None,
-            "link_cur": _pcie_gen(_link(pci, "current_link_speed")),
             "link_max": _pcie_gen(_link(pci, "max_link_speed")),
-            "width_cur": _link(pci, "current_link_width"),
             "width_max": _link(pci, "max_link_width"),
             "vbios": rd(os.path.join(dev, "vbios_version")),
             "boot_vga": rd(os.path.join(dev, "boot_vga")) == "1",
             "vram_total": rd_int(os.path.join(dev, "mem_info_vram_total")),
-            "vram_used": rd_int(os.path.join(dev, "mem_info_vram_used")),
             "gtt_total": rd_int(os.path.join(dev, "mem_info_gtt_total")),
-            "gtt_used": rd_int(os.path.join(dev, "mem_info_gtt_used")),
             "vram_vendor": rd(os.path.join(dev, "mem_info_vram_vendor")),
+            "sclk_max": _dpm_max(os.path.join(dev, "pp_dpm_sclk")),
+            "mclk_max": _dpm_max(os.path.join(dev, "pp_dpm_mclk")),
+        }
+        cards.append((card, dev, pci, static))
+    c["t"], c["cards"] = now, cards
+    return cards
+
+
+def gpus(hwmon_chips=None):
+    nv = nvidia_smi()
+    nvx = nvidia_smi_extra() if nv else {}
+    result = []
+    for card, dev, pci, static in _gpu_cards():
+        g = dict(static)
+        addr = static["pci"]
+        g.update({
+            "link_cur": _pcie_gen(_link(pci, "current_link_speed")),
+            "width_cur": _link(pci, "current_link_width"),
+            "vram_used": rd_int(os.path.join(dev, "mem_info_vram_used")),
+            "gtt_used": rd_int(os.path.join(dev, "mem_info_gtt_used")),
             "busy": rd_int(os.path.join(dev, "gpu_busy_percent")),
             "mem_busy": rd_int(os.path.join(dev, "mem_busy_percent")),
             "sclk": _dpm_current(os.path.join(dev, "pp_dpm_sclk")),
             "mclk": _dpm_current(os.path.join(dev, "pp_dpm_mclk")),
-            "sclk_max": _dpm_max(os.path.join(dev, "pp_dpm_sclk")),
-            "mclk_max": _dpm_max(os.path.join(dev, "pp_dpm_mclk")),
             "perf_level": rd(os.path.join(dev, "power_dpm_force_performance_level")),
             "temps": [], "fan_rpm": None, "fan_pct": None, "power": None, "power_cap": None,
             "voltage": None, "pstate": None,
-        }
+        })
         # Intel i915/xe
         if g["sclk"] is None:
             cur = rd_int(os.path.join(card, "gt_cur_freq_mhz")) or rd_int(os.path.join(card, "gt_act_freq_mhz"))
@@ -1675,9 +1723,27 @@ NV_EXTRA = ["pci.bus_id", "utilization.encoder", "utilization.decoder", "clocks_
             "clocks.video", "memory.reserved", "display_active", "compute_cap"]
 
 
-def nvidia_smi_extra():
+_NV_EXTRA_CACHE = {"t": 0.0, "res": {}, "fields": None}
+
+
+def nvidia_smi_extra(max_age=5.0):
+    """Campos extras da NVIDIA (encoder, limites, motivos de redução de clock).
+    Mudam devagar: relidos a cada `max_age` s, e o conjunto de campos aceito pelo driver
+    é memorizado (antes eram até 3 execuções do nvidia-smi por segundo)."""
+    c = _NV_EXTRA_CACHE
+    now = time.monotonic()
+    if c["fields"] is not None and now - c["t"] < max_age:
+        return c["res"]
+    res = _nvidia_smi_extra_read()
+    c["t"], c["res"] = now, res
+    return res
+
+
+def _nvidia_smi_extra_read():
     res = {}
-    for fields in (NV_EXTRA, NV_EXTRA[:-1], NV_EXTRA[:-4]):
+    c = _NV_EXTRA_CACHE
+    options = [c["fields"]] if c["fields"] else [NV_EXTRA, NV_EXTRA[:-1], NV_EXTRA[:-4]]
+    for fields in options:
         out = run(["nvidia-smi", "--query-gpu=" + ",".join(fields), "--format=csv,noheader,nounits"], timeout=3)
         if out:
             for line in out.strip().splitlines():
@@ -1689,7 +1755,10 @@ def nvidia_smi_extra():
                 if bus.count(":") == 2 and len(bus.split(":")[0]) == 8:
                     bus = bus[4:]
                 res[bus] = d
+            c["fields"] = fields
             break
+    if c["fields"] is None:
+        c["fields"] = ()  # driver não aceitou nenhum conjunto: não tenta de novo a cada ciclo
     return res
 
 

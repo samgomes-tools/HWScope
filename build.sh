@@ -17,6 +17,12 @@ python3 -m pip install -q --target $SP --platform manylinux_2_28_x86_64 --platfo
 python3 "$SRC/tools/trim_pyside.py" $SP/PySide6
 rm -rf $SP/pip* $SP/bin AppDir/usr/share/tcltk AppDir/*.desktop AppDir/python.png \
        AppDir/usr/share/applications AppDir/usr/share/metainfo AppDir/AppRun
+# partes do Python sem uso no app (interface Tk, IDLE, instaladores, docs)
+PL=AppDir/opt/python3.12/lib/python3.12
+rm -rf $PL/idlelib $PL/ensurepip $PL/tkinter $PL/turtledemo $PL/lib2to3 $PL/pydoc_data \
+       $PL/test $PL/config-3.12-x86_64-linux-gnu $PL/lib-dynload/_tkinter* $PL/turtle.py \
+       $SP/packaging* $SP/certifi* $SP/build $SP/build-* $SP/pyproject_hooks* \
+       AppDir/usr/lib/libtcl* AppDir/usr/lib/libtk* AppDir/opt/python3.12/include
 # libs xcb usadas pelo Qt que faltam em instalações mínimas (versões com glibc antiga)
 mkdir -p debs AppDir/usr/lib/hwscope-qt && cd debs
 U=http://archive.ubuntu.com/ubuntu/pool
@@ -33,6 +39,10 @@ find $A/opt/hwscope -name __pycache__ -type d -prune -exec rm -rf {} +
 if [ -n "${VERSION:-}" ]; then
   sed -i "s/^APP_VERSION = .*/APP_VERSION = \"${VERSION}\"/" $A/opt/hwscope/ui/meta.py
 fi
+# pré-compila o app e o Python embutido: o AppRun usa -B (não grava cache), então sem isto
+# tudo (app + módulos do Python) seria compilado de novo a cada abertura
+$A/opt/python3.12/bin/python3.12 -m compileall -q -j 0 --invalidation-mode unchecked-hash \
+    $A/opt/hwscope/core $A/opt/hwscope/ui $A/opt/python3.12/lib/python3.12 >/dev/null || true
 cp "$SRC"/hwscope.png $A/; cp "$SRC"/hwscope.png $A/usr/share/icons/hicolor/256x256/apps/; ln -sf hwscope.png $A/.DirIcon
 cp "$SRC"/hwscope.svg $A/usr/share/icons/hicolor/scalable/apps/
 rm -f $A/usr/share/icons/hicolor/256x256/apps/python.png

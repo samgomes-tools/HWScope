@@ -90,7 +90,7 @@ class CpuTab(QWidget):
         self.rapl = InfoGroup("", cols=2)
         self.rapl.setStyleSheet("QGroupBox{border:none; margin-top:0; background:transparent;}")
         rl.addWidget(self.rapl)
-        self.rapl_spark = Sparkline("#f5c542")
+        self.rapl_spark = Sparkline("write")
         self.rapl_spark.setMinimumHeight(70)
         rl.addWidget(self.rapl_spark)
         self.rapl_max = {}
@@ -106,11 +106,11 @@ class CpuTab(QWidget):
         gl = QVBoxLayout(gb)
         gl.setContentsMargins(10, 18, 10, 10)
         self.spark = Sparkline("cpu", fixed_max=100)
-        self.spark.color2 = "#ff5d5d"
+        self.spark.color2 = "temp"
         self.spark.setMinimumHeight(110)
         gl.addWidget(self.spark)
         lg = themed(QLabel(), lambda w: w.setText(f"<span style='color:{T.cpu}'>━ uso %</span> &nbsp; "
-                    f"<span style='color:#ff5d5d'>╌ temperatura °C</span>"))
+                    f"<span style='color:{T.temp}'>╌ temperatura °C</span>"))
         lg.setObjectName("muted")
         gl.addWidget(lg)
         R.addWidget(gb)

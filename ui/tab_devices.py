@@ -15,6 +15,7 @@ from core import devices
 from core.hwinfo import human_bytes
 from ui.common import rate_text
 from ui.common import InfoGroup, Sparkline, bar, fmt, scroll
+from ui.kit import CauseBox
 from ui.theme import T, themed
 
 
@@ -137,7 +138,7 @@ class DevicesTab(QWidget):
             "IPv6": ", ".join(n["ipv6"][:2]) or None, "DNS": self.net_glob.get("dns"),
             "Hostname": self.net_glob.get("hostname"),
         })
-        self.net_info.set("Estado", n["state"], "#4fd18b" if n["state"] == "Conectado" else T.muted)
+        self.net_info.set("Estado", n["state"], T.good if n["state"] == "Conectado" else T.muted)
         wf = n.get("wifi")
         self.wifi.setVisible(bool(wf is not None))
         if wf is not None:
@@ -148,7 +149,7 @@ class DevicesTab(QWidget):
                 txt = f"{sig:.0f} dBm ({q:.0f} %)"
             else:
                 txt = wf.get("nm_signal")
-            col = None if q is None else ("#4fd18b" if q >= 60 else "#f5c542" if q >= 35 else "#ff5d5d")
+            col = None if q is None else (T.good if q >= 60 else T.warn if q >= 35 else T.bad)
             self.wifi.set("Sinal", txt, col)
             self.wifi.set_many({"Rede (SSID)": wf.get("ssid") or "(instale 'iw' para ver)", "Padrão": wf.get("standard"),
                                 "Frequência": wf.get("freq"), "Taxa recepção": wf.get("rx_rate"),
@@ -192,7 +193,7 @@ class DevicesTab(QWidget):
             g.setTitle(f"Bateria {b['name']}")
             u = b["unit"]
             hp = b["health"]
-            hcol = "#4fd18b" if hp and hp >= 80 else "#f5c542" if hp and hp >= 60 else "#ff5d5d"
+            hcol = T.good if hp and hp >= 80 else T.warn if hp and hp >= 60 else T.bad
             g.set_many({
                 "Fabricante": b["manufacturer"], "Modelo": b["model"], "Tecnologia": b["technology"],
                 "Nº de série": b["serial"], "Estado": b["status"], "Carga": fmt(b["capacity"], "%"),
@@ -210,7 +211,7 @@ class DevicesTab(QWidget):
             cap = b["capacity"] or 0
             g.bar.setValue(cap * 10)
             g.bar.setFormat(f"{cap} %")
-            col = "#4fd18b" if cap > 40 else "#f5c542" if cap > 15 else "#ff5d5d"
+            col = T.good if cap > 40 else T.warn if cap > 15 else T.bad
             g.bar.set_colors(col)
 
     # ---------------- Ventoinhas ----------------
@@ -232,6 +233,8 @@ class DevicesTab(QWidget):
         fh.setSectionResizeMode(0, QHeaderView.Stretch)
         fh.setSectionResizeMode(2, QHeaderView.Stretch)
         self.fan_tbl.setAlternatingRowColors(True)
+        self.sensor_cause = CauseBox()
+        L.insertWidget(0, self.sensor_cause)
         L.addWidget(self.fan_tbl)
         self.fan_none = QLabel("Nenhuma ventoinha com sensor encontrada. Em desktops, o driver do Super I/O "
                                "(nct6775/it87) precisa estar carregado — veja “Diagnóstico”.")
@@ -255,6 +258,9 @@ class DevicesTab(QWidget):
             devices.save_fan_names(self.fan_names)
 
     _filling = False
+
+    def show_sensor_cause(self, cause):
+        self.sensor_cause.set_cause(cause)
 
     def set_fans(self, fans):
         self.fan_none.setVisible(not fans)

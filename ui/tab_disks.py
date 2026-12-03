@@ -11,8 +11,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QGroupBox, QHBoxLayout, QHeade
 
 from core import health
 from core.hwinfo import human_bytes
-from ui.common import InfoGroup, Sparkline, bar, need_admin, scroll, temp_color
-from ui.theme import T, themed
+from ui.common import InfoGroup, Sparkline, bar, need_admin, scroll, set_css, temp_color
+from ui.theme import T, rgba, themed
 
 
 class DiskTab(QWidget):
@@ -196,7 +196,7 @@ class DiskTab(QWidget):
         c = QColor(col)
         life_txt = f"<br><span style='font-size:15px'>{life} %</span>" if life is not None else ""
         self.badge.setText(f"<span style='font-size:22px;font-weight:800'>{st}</span>{life_txt}")
-        self.badge.setStyleSheet(f"background:rgba({c.red()},{c.green()},{c.blue()},45); border:2px solid {col};"
+        set_css(self.badge, f"background:rgba({c.red()},{c.green()},{c.blue()},45); border:2px solid {col};"
                                  f"border-radius:2px; color:{col};")
         t = self.temps.get(d["name"])
         if t is None:
@@ -204,7 +204,7 @@ class DiskTab(QWidget):
         tc = QColor(temp_color(t))
         self.temp_badge.setText(f"<span style='font-size:18px;font-weight:700'>{t:.0f} °C</span>" if t is not None else
                                 "<span style='font-size:13px'>sem temperatura</span>")
-        self.temp_badge.setStyleSheet(f"background:rgba({tc.red()},{tc.green()},{tc.blue()},35); border:1px solid {tc.name()};"
+        set_css(self.temp_badge, f"background:rgba({tc.red()},{tc.green()},{tc.blue()},35); border:1px solid {tc.name()};"
                                       f"border-radius:2px; color:{tc.name()};")
         rs = src.get("reasons") if isinstance(src, dict) else None
         if rs:
@@ -298,8 +298,8 @@ class DiskTab(QWidget):
         if info.get("history"):
             self.alert.setText("⚠ Piora desde a última leitura: " + "; ".join(info["history"]) +
                                ". Faça backup dos dados importantes.")
-            self.alert.setStyleSheet("background:rgba(255,93,93,40); border:1px solid #ff5d5d; color:#ff5d5d;"
-                                     "border-radius:2px; padding:8px 12px; font-weight:600;")
+            self.alert.setStyleSheet(f"background:{rgba(T.bad, 0.14)}; border:1px solid {T.bad}; color:{T.text};"
+                                     "border-radius:4px; padding:8px 12px;")
             self.alert.show()
         self.smart_note.hide()
         rows = info.get("attrs") or []
@@ -316,7 +316,7 @@ class DiskTab(QWidget):
                 if not nvme and c != 1:
                     it.setTextAlignment(Qt.AlignCenter)
                 if a.get("flag") and a["flag"] != "":
-                    it.setForeground(QBrush(QColor("#ff5d5d" if a["flag"] in ("falhando",) else "#f5c542")))
+                    it.setForeground(QBrush(QColor(T.bad if a["flag"] in ("falhando",) else T.warn)))
                 self.smart_tbl.setItem(r, c, it)
         self.smart_tbl.setFixedHeight(40 + 28 * max(len(rows), 1))
         self.smart_tbl.show()
