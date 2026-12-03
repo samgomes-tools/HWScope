@@ -60,3 +60,24 @@ def test_dependencies_listing():
     d = hw.dependencies()
     assert any(x["exe"] == "smartctl" for x in d["deps"])
     assert d["family"] in ("apt", "dnf", "pacman", "zypper")
+
+
+def test_nvidia_extra_is_cached(monkeypatch):
+    from core import hwinfo as hw
+    calls = []
+
+    def fake_run(cmd, timeout=4.0):
+        calls.append(cmd)
+        return None if len(cmd[1].split(",")) == len(hw.NV_EXTRA) else "00000000:01:00.0," + ",".join(["1"] * (len(hw.NV_EXTRA) - 2))
+
+    monkeypatch.setattr(hw, "run", fake_run)
+    monkeypatch.setitem(hw._NV_EXTRA_CACHE, "fields", None)
+    monkeypatch.setitem(hw._NV_EXTRA_CACHE, "t", 0.0)
+    first = hw.nvidia_smi_extra()
+    n = len(calls)
+    assert "0000:01:00.0" in first and n == 2          # 1ª leitura descobre o conjunto aceito
+    hw.nvidia_smi_extra()
+    assert len(calls) == n                         # dentro de 5 s: nenhuma execução nova
+    monkeypatch.setitem(hw._NV_EXTRA_CACHE, "t", 0.0)
+    hw.nvidia_smi_extra()
+    assert len(calls) == n + 1                     # depois: 1 execução, só o conjunto que funcionou

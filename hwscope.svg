@@ -1,13 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64">
-  <rect x="2" y="2" width="60" height="60" rx="6" fill="#1b2838"/>
-  <g stroke="#66c0f4" stroke-width="2.5" stroke-linecap="round">
-    <line x1="22" y1="10" x2="22" y2="16"/><line x1="32" y1="10" x2="32" y2="16"/><line x1="42" y1="10" x2="42" y2="16"/>
-    <line x1="22" y1="48" x2="22" y2="54"/><line x1="32" y1="48" x2="32" y2="54"/><line x1="42" y1="48" x2="42" y2="54"/>
-    <line x1="10" y1="22" x2="16" y2="22"/><line x1="10" y1="32" x2="16" y2="32"/><line x1="10" y1="42" x2="16" y2="42"/>
-    <line x1="48" y1="22" x2="54" y2="22"/><line x1="48" y1="32" x2="54" y2="32"/><line x1="48" y1="42" x2="54" y2="42"/>
+  <rect x="8" y="8" width="38" height="38" rx="5" fill="#31363b"/>
+  <g stroke="#7f8c8d" stroke-width="2" stroke-linecap="round">
+    <line x1="19" y1="4" x2="19" y2="8"/><line x1="27" y1="4" x2="27" y2="8"/><line x1="35" y1="4" x2="35" y2="8"/>
+    <line x1="4" y1="19" x2="8" y2="19"/><line x1="4" y1="27" x2="8" y2="27"/><line x1="4" y1="35" x2="8" y2="35"/>
   </g>
-  <rect x="16" y="16" width="32" height="32" rx="2" fill="#213345" stroke="#66c0f4" stroke-width="2.5"/>
-  <rect x="29" y="21" width="6" height="16" rx="3" fill="none" stroke="#c7d5e0" stroke-width="2"/>
-  <circle cx="32" cy="39" r="5" fill="#a4d007"/>
-  <rect x="31" y="28" width="2" height="10" fill="#a4d007"/>
+  <rect x="15" y="15" width="24" height="24" rx="2" fill="#4d5357"/>
+  <circle cx="38" cy="38" r="15" fill="#3daee9" fill-opacity="0.25" stroke="#3daee9" stroke-width="4"/>
+  <line x1="49" y1="49" x2="58" y2="58" stroke="#3daee9" stroke-width="6" stroke-linecap="round"/>
+  <text x="38" y="43" text-anchor="middle" font-size="12" font-weight="700" fill="#fcfcfc"
+        font-family="Noto Sans, DejaVu Sans, Liberation Sans, sans-serif">HW</text>
 </svg>

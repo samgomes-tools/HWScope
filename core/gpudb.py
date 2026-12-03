@@ -5,6 +5,7 @@ tipo de memória, largura do barramento (bits), shaders, TMUs, ROPs.
 Para placas com chip cortado, shaders/TMUs são recalculados pelas unidades de
 computação reportadas pelo OpenCL quando disponível.
 """
+import functools
 import re
 
 #        chave         arquitetura      processo        die   trans   ano   memória     bus  shaders TMU ROP
@@ -96,6 +97,7 @@ TMUS_PER_CU = {"RDNA": 4, "GCN": 4, "Blackwell": 4, "Ada": 4, "Ampere": 4, "Turi
 MEM_RATE = {"GDDR7": 4, "GDDR6X": 8, "GDDR6": 8, "GDDR5X": 8, "GDDR5": 4, "HBM2": 2, "HBM": 2}
 
 
+@functools.lru_cache(maxsize=64)
 def find(chip, name=""):
     """chip: texto do pci.ids (ex.: 'Navi 22 [Radeon RX 6700 XT]' ou 'GA104 [GeForce RTX 3070]')."""
     txt = f"{chip or ''} {name or ''}"

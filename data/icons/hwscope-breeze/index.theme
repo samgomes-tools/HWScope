@@ -1,0 +1,11 @@
+[Icon Theme]
+Name=HWScope breeze
+Comment=Subconjunto dos ícones Breeze (KDE, LGPL-3.0) usado quando o sistema não tem o tema Breeze
+Inherits=hicolor
+Directories=scalable
+
+[scalable]
+Size=48
+MinSize=8
+MaxSize=512
+Type=Scalable

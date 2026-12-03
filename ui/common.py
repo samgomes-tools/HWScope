@@ -23,10 +23,10 @@ def temp_color(t):
     if t is None:
         return T.muted
     if t < 60:
-        return "#4fd18b"
+        return T.good
     if t < 80:
-        return "#f5c542"
-    return "#ff5d5d"
+        return T.warn
+    return T.bad
 
 
 def fmt(v, unit="", nd=0, none="—"):
@@ -38,13 +38,20 @@ def fmt(v, unit="", nd=0, none="—"):
         return f"{v}{(' ' + unit) if unit else ''}"
 
 
+
+def set_css(w, css):
+    """setStyleSheet só quando muda: reaplicar o mesmo estilo a cada atualização obriga o Qt
+    a refazer o estilo do widget e redesenhá-lo à toa."""
+    if w.styleSheet() != css:
+        w.setStyleSheet(css)
+
 class Sparkline(QWidget):
     def __init__(self, color, maxlen=120, fixed_max=None, parent=None):
         super().__init__(parent)
         self.color = color
         self.data = deque(maxlen=maxlen)
         self.data2 = deque(maxlen=maxlen)
-        self.color2 = "#ffffff"
+        self.color2 = "temp"
         self.fixed_max = fixed_max
         self.setMinimumHeight(54)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
@@ -120,6 +127,18 @@ class Sparkline(QWidget):
         p.end()
 
 
+class _Badge(QLabel):
+    """Etiqueta que some quando está vazia (sem caixinha sem texto)."""
+
+    def __init__(self, text=""):
+        super().__init__(text)
+        self.setVisible(bool(text))
+
+    def setText(self, text):
+        super().setText(text)
+        self.setVisible(bool(text))
+
+
 class StatCard(QFrame):
     def __init__(self, title, color, fixed_max=None):
         super().__init__()
@@ -131,12 +150,12 @@ class StatCard(QFrame):
         top = QHBoxLayout()
         dot = QLabel("●")
         themed(dot, lambda w: w.setStyleSheet(f"color:{tcolor(color).name()}; font-size:13px;"))
-        t = QLabel(title.upper())
+        t = QLabel(title)
         t.setObjectName("cardTitle")
         top.addWidget(dot)
         top.addWidget(t)
         top.addStretch()
-        self.badge = QLabel("")
+        self.badge = _Badge("")
         self.badge.setObjectName("badge")
         top.addWidget(self.badge)
         lay.addLayout(top)
@@ -164,7 +183,7 @@ class StatCard(QFrame):
 
     def set_big(self, text, color=None):
         self.big.setText(text)
-        self.big.setStyleSheet(f"color:{color or T.text};")
+        set_css(self.big, f"color:{color or T.text};")
 
 
 class InfoGroup(QGroupBox):
@@ -208,7 +227,7 @@ class InfoGroup(QGroupBox):
             w.setText(txt)
             w.setToolTip(txt)
         if color:
-            w.setStyleSheet(f"color:{color};")
+            set_css(w, f"color:{color};")
 
     def set_many(self, d):
         for k, v in d.items():

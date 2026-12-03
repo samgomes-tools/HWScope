@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QGridLayout, QGroupBox, QHeade
 from core import hwinfo as hw
 from core.hwinfo import human_bytes
 from ui.common import InfoGroup, bar, scroll
+from ui.theme import T
 
 
 class BoardTab(QWidget):
@@ -125,7 +126,7 @@ class SystemTab(QWidget):
         tot, used = sw["total"] or 0, sw["used"] or 0
         pct = used / tot * 100 if tot else 0
         self.swap.set("Total", human_bytes(tot) if tot else "0 (sem swap ativo)")
-        self.swap.set("Em uso", f"{human_bytes(used)}  ({pct:.1f} %)", "#f5c542" if pct > 50 else None)
+        self.swap.set("Em uso", f"{human_bytes(used)}  ({pct:.1f} %)", T.warn if pct > 50 else None)
         self.swap.set("Livre", human_bytes(tot - used))
         self.swap_bar.setValue(int(pct * 10))
         self.swap_bar.setFormat(f"{human_bytes(used)} / {human_bytes(tot)}  ({pct:.0f} %)")
@@ -155,8 +156,8 @@ class SystemTab(QWidget):
                 t0, i0, o0 = self._last_swap
                 dt = max(now - t0, 1e-3)
                 ri, ro = max(sw["sin"] - i0, 0) / dt, max(sw["sout"] - o0, 0) / dt
-                self.swap.set("Entrada (swap-in)", f"{human_bytes(ri)}/s", "#ff8a3d" if ri > 1e6 else None)
-                self.swap.set("Saída (swap-out)", f"{human_bytes(ro)}/s", "#ff8a3d" if ro > 1e6 else None)
+                self.swap.set("Entrada (swap-in)", f"{human_bytes(ri)}/s", T.warn if ri > 1e6 else None)
+                self.swap.set("Saída (swap-out)", f"{human_bytes(ro)}/s", T.warn if ro > 1e6 else None)
             self._last_swap = (now, sw["sin"], sw["sout"])
         devs = sw.get("devices") or []
         if self.swap_tbl.rowCount() != len(devs):

@@ -47,6 +47,7 @@ BROKER = r'''
 import sys, os, json, threading, subprocess, re, time, glob, shutil
 SURFACE = %(surface)r
 SPD = %(spd)r
+SPDRAW = %(spdraw)r
 MODULES = %(modules)r
 lock = threading.Lock()
 jobs = {}
@@ -99,7 +100,29 @@ def op_spd(a):
     t = a.get("type", "")
     if t not in ("DDR3", "DDR3L", "LPDDR3", "DDR4", "DDR5"):
         t = ""
-    return run(["/bin/sh", "-c", SPD, "hwscope-spd", t], 180)
+    r = run(["/bin/sh", "-c", SPD, "hwscope-spd", t], 180)
+    out = r.get("out", "")
+    got = any(l.startswith("==") for l in out.splitlines())
+    if not got:
+        # o kernel não expôs/leu os EEPROMs: lê direto pelo /dev/i2c-N (método do decode-dimms)
+        lines = []
+        ns = {"__name__": "hwscope_spdraw"}
+        try:
+            exec(SPDRAW, ns)
+            ns["read_all"](lambda label, data: lines.extend(["==" + label, " ".join("%%02x" %% b for b in data)]),
+                           lambda m: lines.append("#LOG " + m))
+        except Exception as e:
+            lines.append("#LOG leitura direta falhou: " + str(e))
+        out = out + "\n" + "\n".join(lines) + "\n"
+        r["out"] = out
+    return r
+
+KMSG_RE = re.compile(r"OpRegion|resource conflict|smbus|piix4|i801|it87|nct6|spd5118|ee1004|jc42|gigabyte_wmi", re.I)
+
+def op_kmsg(a):
+    r = run(["dmesg"], 30)
+    r["out"] = "\n".join(l for l in r.get("out", "").splitlines() if KMSG_RE.search(l))[-20000:]
+    return r
 
 def op_serials(a):
     out = {}
@@ -147,7 +170,7 @@ def stream_surface(rid, a):
     send({"id": rid, "type": "end", "rc": rc, "err": (p.stderr.read() or "")[-500:]})
 
 CALLS = {"modules": op_modules, "dmidecode": op_dmidecode, "smart": op_smart, "spd": op_spd,
-         "serials": op_serials}
+         "serials": op_serials, "kmsg": op_kmsg}
 STREAMS = {"rapl": stream_rapl, "surface": stream_surface}
 
 def handle(msg):
@@ -190,7 +213,13 @@ os._exit(0)
 
 
 def broker_code():
-    return BROKER % {"surface": _surface.HELPER, "spd": _spd.PRIV_SCRIPT, "modules": MODULES_SCRIPT}
+    return BROKER % {"surface": _surface.HELPER, "spd": _spd.PRIV_SCRIPT, "spdraw": _spdraw_source(),
+                    "modules": MODULES_SCRIPT}
+
+
+def _spdraw_source():
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "spdraw.py"), encoding="utf-8") as f:
+        return f.read()
 
 
 class Client:

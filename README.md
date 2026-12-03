@@ -3,11 +3,38 @@
 Temperaturas e uso em tempo real, mais informações detalhadas no estilo do CPU-Z, GPU-Z,
 CrystalDiskInfo e HD Tune — num único AppImage.
 
+![Licença GPL-3.0](https://img.shields.io/badge/licença-GPL--3.0-blue)
+![Plataforma Linux x86_64](https://img.shields.io/badge/Linux-x86__64-informational)
+![Formato AppImage](https://img.shields.io/badge/formato-AppImage-success)
+
 ![Visão geral](docs/img/visao-geral.png)
 
-| CPU | GPU |
+A interface segue o KDE (Breeze): barra lateral com ícones e o esquema de cores do sistema,
+claro ou escuro.
+
+## Capturas de tela
+
+| | |
 |---|---|
-| ![CPU](docs/img/cpu.png) | ![GPU](docs/img/gpu.png) |
+| **CPU** — clocks, núcleos, potência e uso por thread | **Memória** — pentes, timings e uso |
+| ![CPU](docs/img/cpu.png) | ![Memória](docs/img/memoria.png) |
+| **SPD** — dados gravados nos pentes, JEDEC e XMP/EXPO | **Placa-mãe** — placa, BIOS e interface gráfica |
+| ![SPD](docs/img/spd.png) | ![Placa-mãe](docs/img/placa-mae.png) |
+| **GPU** — no estilo do GPU-Z | **GPU › Sensores** — com mínimo, máximo e média |
+| ![GPU](docs/img/gpu.png) | ![Sensores da GPU](docs/img/gpu-sensores.png) |
+| **Discos** — saúde (SMART) no estilo do CrystalDiskInfo | **Verificar superfície** — no estilo do HD Tune |
+| ![Discos](docs/img/discos.png) | ![Verificação de superfície](docs/img/discos-superficie.png) |
+| **Teste de velocidade** — SEQ e RND | **Estresse** — CPU e RAM com parada automática |
+| ![Teste de velocidade](docs/img/discos-velocidade.png) | ![Estresse](docs/img/estresse.png) |
+| **Dispositivos › Rede** | **Dispositivos › Ventoinhas** |
+| ![Rede](docs/img/rede.png) | ![Ventoinhas](docs/img/ventoinhas.png) |
+| **Sistema** — distro, kernel e swap | **Tema claro** — segue o esquema do KDE |
+| ![Sistema](docs/img/sistema.png) | ![Tema claro](docs/img/visao-geral-claro.png) |
+
+<p align="center"><img src="docs/img/sobre.png" alt="Sobre o HWScope" width="380"></p>
+
+> As capturas usam o PC simulado dos testes (`tests/fakesys.py`), sem o aviso do Modo administrador.
+> Para refazê-las: `python3 tools/readme_screenshots.py`.
 
 ## Baixar e usar
 
@@ -33,7 +60,7 @@ Se aparecer erro de FUSE, instale `fuse2` (Arch) / `libfuse2` (Ubuntu) ou rode c
 - **Dispositivos** — rede e Wi-Fi, bateria, ventoinhas (com nomes editáveis), USB e áudio.
 - **Estresse** — carga de CPU/RAM com temperatura, clock, potência, detecção de queda de clock e parada automática.
 - **Sistema** — distribuição, kernel, ambiente gráfico e swap (zram, zswap, swappiness).
-- **Visual** — tema escuro azul com botões retangulares.
+- **Visual** — interface no estilo do KDE (Breeze): barra lateral com ícones, segue o esquema de cores claro ou escuro, a cor de destaque, a fonte e os ícones do sistema.
 
 ## Modo administrador
 
@@ -41,6 +68,23 @@ Um único botão no topo pede a senha uma vez e libera, até fechar o app: drive
 (disco SATA, RAM e placa-mãe — gravados em `/etc/modules-load.d/hwscope-sensors.conf`), SPD,
 dmidecode, SMART completo, potência RAPL e verificação de superfície.
 Um pequeno processo auxiliar roda como root, aceita só uma lista fixa de operações e fecha junto com o app.
+
+## Quando o SPD ou os sensores da placa não aparecem
+
+O HWScope identifica o erro e o informa na própria aba onde ele acontece (SPD ou Dispositivos ›
+Ventoinhas), com a linha do log do kernel que o comprova. Ele só informa: não altera o kernel nem
+o sistema. Erros reconhecidos:
+
+- o firmware da placa reservou o barramento SMBus (onde ficam os chips SPD) ou o chip de sensores
+  da placa-mãe — comum em placas Gigabyte, ASUS e MSI, em qualquer distro;
+- o controlador SMBus está sem driver, ou o kernel não o reconhece;
+- nenhum controlador SMBus visível (escondido pelo fabricante, comum em notebooks);
+- nenhum pente respondeu no barramento;
+- DDR5 sem o driver `spd5118` (Linux 6.11+);
+- memória soldada (LPDDR), que não tem SPD.
+
+Quando o kernel não entrega os EEPROMs, o SPD é lido direto pelo `/dev/i2c` (mesmo método do
+`decode-dimms`, só leitura).
 
 ## Dependências
 
@@ -57,24 +101,42 @@ O botão **Diagnóstico** verifica tudo e mostra o comando de instalação para 
     core/              coleta de dados, sem dependência de Qt
       hwinfo.py          CPU, sensores, GPU, discos, placa-mãe, swap, dependências
       spd.py             decodificação de SPD (DDR3/DDR4/DDR5, XMP/EXPO)
+      spdraw.py          leitura direta do SPD pelo /dev/i2c (sem os drivers ee1004/at24)
+      diagnose.py        identifica por que o SPD/sensores da placa não foram lidos
       health.py          saúde dos discos (SMART, UDisks2, histórico)
       devices.py         rede, bateria, ventoinhas, USB, áudio
       rootbroker.py      processo do Modo administrador
       cpudb.py gpudb.py  bases de codinomes de CPU e de chips de GPU
       surface.py diskbench.py stress.py   verificação de superfície, teste de velocidade, estresse
-    ui/                interface (PySide6), uma aba por arquivo, tema em ui/theme.py
-    data/              pci.ids, usb.ids e fabricantes JEDEC
+    ui/                interface (PySide6), uma aba por arquivo, tema Breeze em ui/theme.py
+    data/              pci.ids, usb.ids, fabricantes JEDEC e ícones Breeze de reserva (data/icons)
     tests/             testes com um PC simulado (tests/fakesys.py)
     tools/             gerar capturas de tela, ícone e enxugar o PySide6
     packaging/         AppRun e atalho .desktop do AppImage
 
+## Desenvolvimento
+
+    pip install PySide6-Essentials psutil pytest
+    python3 main.py                  # roda direto do código
+    python3 -m pytest tests          # testes (usam um PC simulado, não precisam de hardware)
+    python3 tools/readme_screenshots.py     # capturas da galeria do README (docs/img)
+    python3 tools/screenshots.py /tmp/shots # capturas de todas as abas, para conferência
 
 Para gerar o AppImage localmente: `./build.sh` (requer `squashfs-tools`).
 
+### Lançar uma versão
+
+No GitHub, vá em **Releases → Draft a new release**, crie a tag (ex.: `v1.0.1`) e publique.
+O GitHub Actions roda os testes, gera o AppImage com essa versão e anexa o arquivo à release
+automaticamente (`.github/workflows/release.yml`). A cada envio para `main`, os testes rodam
+sozinhos (`.github/workflows/tests.yml`).
 
 ## Licença
 
-GPL-3.0. Inclui `pci.ids`/`usb.ids` (projeto linux-usb/pciids) e a tabela de fabricantes
+GPL-3.0 — veja [LICENSE](LICENSE). Os ícones de reserva em `data/icons` são do tema Breeze do KDE
+(LGPL-3.0). Inclui `pci.ids`/`usb.ids` (projeto linux-usb/pciids) e a tabela de fabricantes
 JEDEC do `decode-dimms` (i2c-tools).
 
+---
 
+Desenvolvido por **Samuel Gomes**.

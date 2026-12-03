@@ -39,7 +39,7 @@ class AboutDialog(ScopeDialog):
         lay = self.body
 
         # Recursos
-        feats = QGroupBox("RECURSOS")
+        feats = QGroupBox("Recursos")
         fl = QVBoxLayout(feats)
         fl.setContentsMargins(12, 16, 12, 8)
         fl.setSpacing(3)
@@ -52,7 +52,7 @@ class AboutDialog(ScopeDialog):
         lay.addWidget(feats)
 
         # Sistema
-        self.sysbox = InfoGroup("SISTEMA")
+        self.sysbox = InfoGroup("Sistema")
         self.sysbox.grid.setContentsMargins(12, 16, 12, 8)
         self.sysbox.grid.setVerticalSpacing(4)
         for key in ("Distribuição", "Kernel", "Python / Qt", "Modo admin", "Executando"):
@@ -67,11 +67,11 @@ class AboutDialog(ScopeDialog):
         f["Executando"].setToolTip(path)
         lay.addWidget(self.sysbox)
 
-        credit = QLabel("Desenvolvido por <b style='color:#ffffff'>Samuel Gomes</b>")
+        credit = QLabel("Desenvolvido por <b>Samuel Gomes</b>")
         credit.setAlignment(Qt.AlignCenter)
         credit.setObjectName("aboutCredit")
         lay.addWidget(credit)
 
-        self.close_btn = self.add_button("FECHAR", "blue", self.accept)
+        self.close_btn = self.add_button("Fechar", None, self.accept)
         self.close_btn.setDefault(True)
         self.setFixedHeight(self.sizeHint().height())

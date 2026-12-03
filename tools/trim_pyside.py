@@ -30,6 +30,23 @@ for f in glob.glob(os.path.join(Q, "translations", "*")):
         shutil.rmtree(f) if os.path.isdir(f) else os.remove(f)
 for d in DROP_PLUGINS:
     shutil.rmtree(os.path.join(Q, "plugins", d), ignore_errors=True)
+# plugins avulsos sem uso num app de desktop; alguns puxavam Qt Quick/QML/Network (~19 MB)
+DROP_FILES = [
+    "platforminputcontexts/libqtvirtualkeyboardplugin.so",
+    "generic/libqtuiotouchplugin.so",
+    "platforms/libqvnc.so", "platforms/libqeglfs.so", "platforms/libqlinuxfb.so",
+    "platforms/libqminimalegl.so", "platforms/libqvkkhrdisplay.so",
+    "imageformats/libqpdf.so", "imageformats/libqicns.so", "imageformats/libqtga.so",
+    "imageformats/libqtiff.so", "imageformats/libqwbmp.so", "imageformats/libqwebp.so",
+]
+for f in DROP_FILES:
+    try:
+        os.remove(os.path.join(Q, "plugins", f))
+    except FileNotFoundError:
+        pass
+shutil.rmtree(os.path.join(Q, "plugins", "egldeviceintegrations"), ignore_errors=True)
+for f in glob.glob(os.path.join(PS, "libpyside6qml*")):
+    os.remove(f)
 
 
 def needed(path):

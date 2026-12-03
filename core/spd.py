@@ -11,6 +11,7 @@ import glob
 import json
 import math
 import os
+import re
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _VENDORS = None
@@ -381,13 +382,10 @@ def spd_paths(root=""):
 
 
 def _addr(path):
-    # .../0-0051/eeprom  -> 0x51
-    for part in path.split("/"):
-        if "-00" in part:
-            try:
-                return "0x" + part.split("-")[1][2:]
-            except IndexError:
-                pass
+    # .../0-0051/eeprom ou raw:i2c-0-0051  -> 0x51
+    m = re.search(r"-00([0-9a-fA-F]{2})(?:/|$)", path)
+    if m:
+        return "0x" + m.group(1).lower()
     return os.path.basename(os.path.dirname(path))
 
 
@@ -397,29 +395,49 @@ def _addr(path):
 PRIV_SCRIPT = r"""
 TYPE="$1"
 log() { echo "#LOG $*"; }
-for m in i2c_dev i2c_i801 i2c_piix4 ee1004 spd5118 at24; do
-  if modprobe "$m" 2>/dev/null; then log "driver $m carregado"; else log "driver $m indisponível"; fi
+# controladores SMBus: Intel, AMD, NVIDIA nForce, VIA, SiS, ALi, Zhaoxin
+for m in i2c_dev i2c_i801 i2c_piix4 i2c_nforce2 i2c_viapro i2c_sis96x i2c_sis630 i2c_ali1563 i2c_amd756 \
+         ee1004 spd5118 at24; do
+  modprobe "$m" 2>/dev/null
 done
 sleep 0.3
+# o controlador SMBus no PCI e se algum driver o assumiu (o modprobe aceita carregar um driver
+# mesmo sem o hardware dele, então "carregado" não diz nada)
+for d in /sys/bus/pci/devices/*; do
+  case "$(cat "$d/class" 2>/dev/null)" in 0x0c05*) ;; *) continue ;; esac
+  id="$(cat "$d/vendor" 2>/dev/null | sed 's/0x//'):$(cat "$d/device" 2>/dev/null | sed 's/0x//')"
+  if [ -e "$d/driver" ]; then log "controlador SMBus ${d##*/} [$id]: driver $(basename "$(readlink -f "$d/driver")")"
+  else log "controlador SMBus ${d##*/} [$id]: SEM DRIVER (o kernel não assumiu o controlador)"; fi
+done
+# só conta como SMBus de memória o que tiver "SMBus" no nome e não for de vídeo/AUX
+is_mem_smbus() {
+  case "$1" in *AUX*|*i915*|*gmbus*|*AMDGPU*|*NVIDIA\ i2c*|*nouveau*|*radeon*|*DesignWare*|*Synopsys*) return 1 ;; esac
+  case "$1" in *SMBus*|*smbus*|*SMBUS*) return 0 ;; esac
+  return 1
+}
+for a in /sys/bus/i2c/devices/i2c-*; do
+  n=$(cat "$a/name" 2>/dev/null)
+  if is_mem_smbus "$n"; then log "controlador SMBus: ${a##*/} ($n)"; fi
+done
+if dmesg 2>/dev/null | grep -iE "(piix4|i801|smbus).*(ACPI|resource).*conflict|SMBus.*(disabled|uninitialized|not enabled)" | tail -2 | grep -q .; then
+  log "o firmware da placa reservou o SMBus (conflito ACPI)"
+fi
 count() { ls /sys/bus/i2c/drivers/ee1004/*/eeprom /sys/bus/i2c/drivers/spd5118/*/eeprom \
             /sys/bus/i2c/drivers/spd5118/*/*/nvmem /sys/bus/i2c/drivers/at24/*-005[0-7]/eeprom \
             /sys/bus/i2c/drivers/eeprom/*/eeprom 2>/dev/null | wc -l; }
 log "EEPROMs SPD já expostos: $(count)"
 CREATED=""
-if [ "$(count)" = "0" ]; then
+if true; then
   case "$TYPE" in
     DDR3|DDR3L|LPDDR3) DRVS="spd" ;;
     DDR4) DRVS="ee1004" ;;
     DDR5) DRVS="spd5118" ;;
-    *) DRVS="spd5118 spd" ;;
+    *) DRVS="ee1004 spd5118 spd" ;;
   esac
   for a in /sys/bus/i2c/devices/i2c-*; do
     [ -e "$a/new_device" ] || continue
     n=$(cat "$a/name" 2>/dev/null)
-    case "$n" in
-      *PIIX4*port\ 0*|*I801*|*i801*|*"SMBus PIIX4 adapter at"*) ;;
-      *) continue ;;
-    esac
+    is_mem_smbus "$n" || continue
     bus=${a##*-}
     log "barramento SMBus encontrado: i2c-$bus ($n)"
     for drv in $DRVS; do
@@ -446,7 +464,7 @@ case "$TYPE" in DDR3|DDR3L|DDR4|"")
   for a in /sys/bus/i2c/devices/i2c-*; do
     [ -e "$a/new_device" ] || continue
     n=$(cat "$a/name" 2>/dev/null)
-    case "$n" in *PIIX4*port\ 0*|*I801*|*i801*|*"SMBus PIIX4 adapter at"*) ;; *) continue ;; esac
+    is_mem_smbus "$n" || continue
     bus=${a##*-}
     for addr in 18 19 1a 1b 1c 1d 1e 1f; do
       dev="/sys/bus/i2c/devices/$bus-00$addr"
