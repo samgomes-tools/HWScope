@@ -88,7 +88,7 @@ def test_remembers_page_and_interval(monkeypatch, tmp_path):
         w2.shutdown()
 
 
-def test_overview_filter_and_animated_widgets(monkeypatch):
+def test_overview_and_animated_widgets(monkeypatch):
     from PySide6.QtWidgets import QApplication
     from ui import theme
     from ui.common import Sparkline, StatCard
@@ -107,10 +107,6 @@ def test_overview_filter_and_animated_widgets(monkeypatch):
                            "crit": None, "max": None}]}]
     ov.update_sensors(chips)
     assert ov.count.text() == "2 sensores"
-    ov.filter.setText("nvme")
-    assert ov.tree.topLevelItem(0).isHidden() and not ov.tree.topLevelItem(1).isHidden()
-    ov.filter.clear()
-    assert not ov.tree.topLevelItem(0).isHidden()
 
     card = StatCard("Teste", "cpu")
     card.set_value(54.4, "°C")

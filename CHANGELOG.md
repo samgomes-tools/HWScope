@@ -9,12 +9,12 @@
 - **Animações discretas**: o realce da barra lateral desliza até a página escolhida, as páginas
   surgem suavemente, os números da Visão geral contam até o valor novo e as barras de uso deslizam.
   `HWSCOPE_NO_ANIM=1` desliga todas.
-- **Filtro de sensores** na Visão geral e contagem de sensores.
+- Contagem de sensores na Visão geral.
 - **Menu do aplicativo** (☰) com Diagnóstico, Exportar e Sobre; o botão Diagnóstico só aparece no
   cabeçalho quando há pendências.
 - O app lembra a última página, o tamanho da janela e o intervalo de atualização.
 - Código: Visão geral e Diagnóstico em módulos próprios, animações centralizadas em `ui/motion.py`
-  e barra lateral em `ui/nav.py`; testes novos para o filtro de sensores e as preferências.
+  e barra lateral em `ui/nav.py`; testes novos para os widgets animados e as preferências.
 - Correção: os testes não dependem mais do `pci.ids` da distro (fazia a geração do AppImage falhar).
 
 ## 1.0.1

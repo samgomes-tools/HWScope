@@ -3,14 +3,14 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QBrush, QColor
-from PySide6.QtWidgets import (QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QTreeWidget,
+from PySide6.QtWidgets import (QGridLayout, QHBoxLayout, QHeaderView, QLabel, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from core import health, hwinfo as hw
 from core.hwinfo import human_bytes
 from ui.common import StatCard, fmt, need_admin, set_css, temp_color
 from ui.kit import btn
-from ui.theme import T, icon
+from ui.theme import T
 
 
 class OverviewTab(QWidget):
@@ -40,14 +40,6 @@ class OverviewTab(QWidget):
         self.count.setObjectName("badge")
         head.addWidget(self.count)
         head.addStretch()
-        self.filter = QLineEdit()
-        self.filter.setPlaceholderText("Filtrar sensores…")
-        self.filter.setClearButtonEnabled(True)
-        self.filter.addAction(icon("edit-find", "search"), QLineEdit.LeadingPosition)
-        self.filter.setFixedWidth(240)
-        self.filter.setToolTip("Mostra só os sensores cujo nome ou chip contém o texto (ex.: “temp”, “fan”, “nvme”)")
-        self.filter.textChanged.connect(self.apply_filter)
-        head.addWidget(self.filter)
         self.reset_btn = btn("Zerar mín/máx", "tool", icon_name="edit-clear-history")
         self.reset_btn.setToolTip("Recomeça o registro de mínimo e máximo de todos os sensores")
         head.addWidget(self.reset_btn)
@@ -80,20 +72,6 @@ class OverviewTab(QWidget):
 
     def reset(self):
         self.minmax.clear()
-
-    def apply_filter(self, text=None):
-        """Esconde os sensores que não combinam com o filtro (o nome do chip também conta)."""
-        q = (self.filter.text() if text is None else text).strip().lower()
-        for i in range(self.tree.topLevelItemCount()):
-            grp = self.tree.topLevelItem(i)
-            grp_hit = bool(q) and q in grp.text(0).lower()
-            shown = 0
-            for j in range(grp.childCount()):
-                ch = grp.child(j)
-                hit = not q or grp_hit or q in ch.text(0).lower()
-                ch.setHidden(not hit)
-                shown += hit
-            grp.setHidden(shown == 0)
 
     # ---------------------------------------------------------------- dados
     def set_static(self, s):
@@ -259,5 +237,3 @@ class OverviewTab(QWidget):
                 self.tree.invisibleRootItem().removeChild(self.groups.pop(k))
         n = len(self.items)
         self.count.setText(f"{n} sensor{'es' if n != 1 else ''}" if n else "")
-        if self.filter.text():
-            self.apply_filter()
