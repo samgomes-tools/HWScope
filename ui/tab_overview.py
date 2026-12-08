@@ -38,6 +38,7 @@ class OverviewTab(QWidget):
         head.addWidget(t)
         self.count = QLabel("")
         self.count.setObjectName("badge")
+        self.count.hide()
         head.addWidget(self.count)
         head.addStretch()
         self.reset_btn = btn("Zerar mín/máx", "tool", icon_name="edit-clear-history")
@@ -237,3 +238,4 @@ class OverviewTab(QWidget):
                 self.tree.invisibleRootItem().removeChild(self.groups.pop(k))
         n = len(self.items)
         self.count.setText(f"{n} sensor{'es' if n != 1 else ''}" if n else "")
+        self.count.setVisible(bool(n))
