@@ -6,8 +6,8 @@ import sys
 import time
 
 from PySide6.QtCore import QMetaObject, QSize, QThread, QTimer, Qt, Signal, Slot
-from PySide6.QtGui import QAction, QIcon, QKeySequence, QPixmap, QShortcut
-from PySide6.QtWidgets import (QComboBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
+from PySide6.QtGui import QAction, QIcon, QPixmap
+from PySide6.QtWidgets import (QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel,
                                QMainWindow, QMenu, QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
 from core import diagnose, hwinfo as hw
@@ -17,7 +17,7 @@ from ui.admin import AdminService, AdminTaskWorker, RaplService
 from ui.collector import Collector
 from ui.common import ADMIN
 from ui.diag_dialog import show_diagnostics
-from ui.kit import ScopeDialog, btn, message
+from ui.kit import btn, message
 from ui.meta import APP_NAME, HERE
 from ui.nav import Sidebar
 from ui.settings import load_settings, save_settings
@@ -77,28 +77,8 @@ class MainWindow(QMainWindow):
         shl.addWidget(name)
         shl.addStretch(1)
         sl.addWidget(shead)
-        self.search = QLineEdit()
-        self.search.setObjectName("sideSearch")
-        self.search.setPlaceholderText("Pesquisar…  (Ctrl+F)")
-        self.search.setClearButtonEnabled(True)
-        self.search.setFocusPolicy(Qt.ClickFocus)   # não rouba o foco ao abrir; Ctrl+F leva até ela
-        self.search.addAction(icon("edit-find", "search"), QLineEdit.LeadingPosition)
-        self.search.setToolTip("Procura páginas por nome ou assunto (ex.: “temperatura”, “SMART”, “Wi-Fi”)")
-        self.search.textChanged.connect(self._filter_pages)
-        self.search.returnPressed.connect(self._open_first_match)
-        sw = QWidget()
-        swl = QVBoxLayout(sw)
-        swl.setContentsMargins(10, 10, 10, 4)
-        swl.addWidget(self.search)
-        sl.addWidget(sw)
         self.sidebar = Sidebar()
         sl.addWidget(self.sidebar, 1)
-        self.no_match = QLabel("Nenhuma página encontrada.")
-        self.no_match.setObjectName("sideEmpty")
-        self.no_match.setAlignment(Qt.AlignHCenter | Qt.AlignTop)
-        self.no_match.setWordWrap(True)
-        self.no_match.hide()
-        sl.addWidget(self.no_match)
         self.status_pill = btn("…", "status", self.show_diag)
         self.status_pill.setProperty("state", "ok")
         foot = QWidget()
@@ -127,7 +107,7 @@ class MainWindow(QMainWindow):
         phl.addWidget(self.diag_btn)
         self.refresh_btn = btn("Atualizar", "tool", self.refresh_now, icon_name="view-refresh")
         self.refresh_btn.setToolTip("Lê agora os sensores, as dependências e, no Modo administrador, "
-                                    "o SMART dos discos  (F5)")
+                                    "o SMART dos discos")
         phl.addWidget(self.refresh_btn)
         self.admin_btn = btn("Modo administrador", "tool", self.activate_admin, icon_name="object-locked")
         self.admin_btn.setToolTip("Pede a senha uma única vez e libera tudo que precisa de root: sensores de "
@@ -142,14 +122,11 @@ class MainWindow(QMainWindow):
         self.menu_btn.setToolTip("Menu")
         self.menu_btn.setPopupMode(QToolButton.InstantPopup)
         self.menu = QMenu(self.menu_btn)
-        self.act_diag = self._action(self.menu, "Diagnóstico…", "tools-report-bug", self.show_diag, "Ctrl+D")
-        self.act_export = self._action(self.menu, "Exportar relatório…", "document-export", self.export, "Ctrl+E")
+        self.act_diag = self._action(self.menu, "Diagnóstico…", "tools-report-bug", self.show_diag)
+        self.act_export = self._action(self.menu, "Exportar relatório…", "document-export", self.export)
+        self.act_about = self._action(self.menu, f"Sobre o {APP_NAME}", "help-about", self.about)
         self.menu.addSeparator()
-        self.act_keys = self._action(self.menu, "Atalhos de teclado", "configure-shortcuts", self.show_shortcuts,
-                                     "Ctrl+/")
-        self.act_about = self._action(self.menu, f"Sobre o {APP_NAME}", "help-about", self.about, "F1")
-        self.menu.addSeparator()
-        self._action(self.menu, "Sair", "application-exit", self.close, "Ctrl+Q")
+        self._action(self.menu, "Sair", "application-exit", self.close)
         self.menu_btn.setMenu(self.menu)
         phl.addWidget(self.menu_btn)
         QTimer.singleShot(1500, self.check_deps)
@@ -210,40 +187,29 @@ class MainWindow(QMainWindow):
         self._smart_timer.timeout.connect(lambda: self._run_admin_tasks(("smart",)))
         self.cpu.set_rapl(self.rapl)
         self.stress.set_rapl(self.rapl)
-        # (página, nome, ícone, subtítulo, palavras para a busca)
+        # (página, nome, ícone, subtítulo)
         pages = (
-            (None, "Hardware", None, None, None),
-            (self.overview, "Visão geral", "computer", "Temperaturas e uso em tempo real",
-             "resumo sensores temperatura uso painel todos"),
-            (self.cpu, "CPU", "cpu", "Processador, clocks e núcleos",
-             "processador clock nucleo thread frequencia potencia rapl tensao instrucoes codinome"),
-            (self.caches, "Caches", "preferences-system-performance", "Memória cache do processador",
-             "cache l1 l2 l3 processador"),
-            (self.board, "Placa-mãe", "hwinfo", "Placa-mãe, BIOS e interface gráfica",
-             "placa mae motherboard bios uefi chipset pcie super io"),
-            (self.mem, "Memória", "memory", "Pentes de RAM e uso",
-             "ram pentes timings dimm uso swap"),
-            (self.spdtab, "SPD", "media-flash", "Dados gravados nos pentes de memória",
-             "spd xmp expo jedec pentes ram eeprom smbus"),
-            (self.gpu, "GPU", "video-display", "Placa de vídeo e sensores",
-             "gpu placa de video vram monitor opengl vulkan cuda opencl"),
-            (self.disks_tab, "Discos", "drive-harddisk", "Saúde, superfície e velocidade",
-             "disco ssd hd nvme smart saude superficie velocidade benchmark particao"),
-            (self.devices, "Dispositivos", "device-notifier", "Rede, bateria, ventoinhas, USB e áudio",
-             "rede wifi wi-fi ethernet bateria ventoinha fan cooler usb audio som"),
-            (None, "Ferramentas", None, None, None),
-            (self.stress, "Estresse", "utilities-system-monitor", "Teste de estabilidade da CPU e da memória",
-             "estresse stress teste estabilidade carga temperatura"),
-            (self.sysinfo, "Sistema", "preferences-system", "Sistema operacional, swap e sessão",
-             "sistema operacional distro kernel swap zram sessao"),
+            (None, "Hardware", None, None),
+            (self.overview, "Visão geral", "computer", "Temperaturas e uso em tempo real"),
+            (self.cpu, "CPU", "cpu", "Processador, clocks e núcleos"),
+            (self.caches, "Caches", "preferences-system-performance", "Memória cache do processador"),
+            (self.board, "Placa-mãe", "hwinfo", "Placa-mãe, BIOS e interface gráfica"),
+            (self.mem, "Memória", "memory", "Pentes de RAM e uso"),
+            (self.spdtab, "SPD", "media-flash", "Dados gravados nos pentes de memória"),
+            (self.gpu, "GPU", "video-display", "Placa de vídeo e sensores"),
+            (self.disks_tab, "Discos", "drive-harddisk", "Saúde, superfície e velocidade"),
+            (self.devices, "Dispositivos", "device-notifier", "Rede, bateria, ventoinhas, USB e áudio"),
+            (None, "Ferramentas", None, None),
+            (self.stress, "Estresse", "utilities-system-monitor", "Teste de estabilidade da CPU e da memória"),
+            (self.sysinfo, "Sistema", "preferences-system", "Sistema operacional, swap e sessão"),
         )
         self._page_info = {}
-        for w_, name, ic, sub, keys in pages:
+        for w_, name, ic, sub in pages:
             if w_ is None:
                 self.sidebar.add_section(name)
                 continue
             idx = self.tabs.addTab(w_, name)
-            it = self.sidebar.add_page(idx, name, ic, f"{sub} {keys}")
+            it = self.sidebar.add_page(idx, name, ic)
             self._page_info[idx] = (name, sub, it)
         self.sidebar.page_selected.connect(self.tabs.setCurrentIndex)
         self.tabs.currentChanged.connect(self._page_changed)
@@ -290,7 +256,6 @@ class MainWindow(QMainWindow):
         self.collector.dynamic_ready.connect(self.on_dynamic)
         self.set_interval.connect(self.collector.set_interval)
         self.thread.start()
-        self._setup_shortcuts()
         self._restore_settings()
 
     # ---------------------------------------------------------------- navegação
@@ -306,75 +271,11 @@ class MainWindow(QMainWindow):
         if self.isVisible():
             motion.fade_in(self.tabs.currentWidget())
 
-    def _filter_pages(self, text):
-        n = self.sidebar.filter(text)
-        self.no_match.setVisible(n == 0)
-
-    def _open_first_match(self):
-        it = self.sidebar.first_visible()
-        if it is not None:
-            self.sidebar.setCurrentItem(it)
-            self.tabs.currentWidget().setFocus()
-
-    def go_page(self, step):
-        """Vai para a página anterior/seguinte (Ctrl+PgUp / Ctrl+PgDown)."""
-        self.tabs.setCurrentIndex((self.tabs.currentIndex() + step) % self.tabs.count())
-
-    def _action(self, menu, text, icon_name, slot, shortcut=None):
+    def _action(self, menu, text, icon_name, slot):
         a = QAction(icon(icon_name), text, self)
-        if shortcut:
-            a.setShortcut(QKeySequence(shortcut))
-            a.setShortcutContext(Qt.WindowShortcut)
         a.triggered.connect(slot)
         menu.addAction(a)
-        self.addAction(a)   # o atalho funciona mesmo com o menu fechado
         return a
-
-    SHORTCUTS = (
-        ("Ctrl+F", "Pesquisar páginas"),
-        ("Ctrl+1 … Ctrl+9", "Ir para a página 1 a 9"),
-        ("Ctrl+PgDown / Ctrl+PgUp", "Página seguinte / anterior"),
-        ("F5", "Atualizar agora"),
-        ("Ctrl+D", "Diagnóstico"),
-        ("Ctrl+E", "Exportar relatório"),
-        ("Ctrl+/", "Atalhos de teclado"),
-        ("F1", "Sobre"),
-        ("Ctrl+Q", "Sair"),
-    )
-
-    def _setup_shortcuts(self):
-        def sc(keys, slot):
-            s_ = QShortcut(QKeySequence(keys), self)
-            s_.activated.connect(slot)
-            return s_
-        sc("Ctrl+F", lambda: (self.search.setFocus(), self.search.selectAll()))
-        sc("F5", self.refresh_now)
-        sc("Ctrl+R", self.refresh_now)
-        sc("Ctrl+PgDown", lambda: self.go_page(1))
-        sc("Ctrl+PgUp", lambda: self.go_page(-1))
-        for i in range(min(9, self.tabs.count())):
-            sc(f"Ctrl+{i + 1}", lambda i=i: self.tabs.setCurrentIndex(i))
-        sc("Escape", self._escape)
-
-    def _escape(self):
-        if self.search.hasFocus() or self.search.text():
-            self.search.clear()
-            self.tabs.currentWidget().setFocus()
-
-    def show_shortcuts(self):
-        d = ScopeDialog(self, "Atalhos de teclado", width=460)
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(18)
-        grid.setVerticalSpacing(8)
-        for r, (keys, what) in enumerate(self.SHORTCUTS):
-            k = QLabel(keys)
-            k.setObjectName("fieldSmall")
-            grid.addWidget(k, r, 0)
-            grid.addWidget(QLabel(what), r, 1)
-        grid.setColumnStretch(1, 1)
-        d.body.addLayout(grid)
-        d.add_button("Fechar", None, d.accept).setDefault(True)
-        d.exec()
 
     # ---------------------------------------------------------------- preferências da janela
     def _restore_settings(self):

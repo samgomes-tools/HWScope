@@ -9,15 +9,12 @@
 - **Animações discretas**: o realce da barra lateral desliza até a página escolhida, as páginas
   surgem suavemente, os números da Visão geral contam até o valor novo e as barras de uso deslizam.
   `HWSCOPE_NO_ANIM=1` desliga todas.
-- **Busca na barra lateral** (Ctrl+F), como nas Configurações do Sistema: acha páginas pelo nome ou
-  pelo assunto, com ou sem acento ("temperatura", "smart", "wi-fi"…).
 - **Filtro de sensores** na Visão geral e contagem de sensores.
-- **Menu do aplicativo** (☰) com Diagnóstico, Exportar, Atalhos e Sobre; o botão Diagnóstico só
-  aparece no cabeçalho quando há pendências.
-- **Atalhos de teclado**: Ctrl+1…9 para as páginas, Ctrl+PgUp/PgDown, F5, Ctrl+D, Ctrl+E, F1, Ctrl+Q.
+- **Menu do aplicativo** (☰) com Diagnóstico, Exportar e Sobre; o botão Diagnóstico só aparece no
+  cabeçalho quando há pendências.
 - O app lembra a última página, o tamanho da janela e o intervalo de atualização.
 - Código: Visão geral e Diagnóstico em módulos próprios, animações centralizadas em `ui/motion.py`
-  e barra lateral em `ui/nav.py`; testes novos para busca, navegação e preferências.
+  e barra lateral em `ui/nav.py`; testes novos para o filtro de sensores e as preferências.
 - Correção: os testes não dependem mais do `pci.ids` da distro (fazia a geração do AppImage falhar).
 
 ## 1.0.1

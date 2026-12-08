@@ -1,8 +1,7 @@
-"""Barra lateral no estilo das Configurações do Sistema do Plasma 6: busca no topo, seções e um
-realce translúcido que desliza até o item escolhido."""
+"""Barra lateral no estilo das Configurações do Sistema do Plasma 6: seções e um realce
+translúcido que desliza até o item escolhido."""
 from __future__ import annotations
 
-import unicodedata
 from typing import Optional
 
 from PySide6.QtCore import QRectF, QSize, Qt, Signal
@@ -13,14 +12,9 @@ from ui import motion
 from ui.theme import T, icon
 
 
-def fold(text: str) -> str:
-    """Minúsculas e sem acentos ("Memória" combina com "memoria")."""
-    return "".join(c for c in unicodedata.normalize("NFD", text.lower()) if unicodedata.category(c) != "Mn")
-
-
 class Sidebar(QListWidget):
-    """Lista de páginas. add_section() cria um título; add_page() uma página com palavras-chave
-    para a busca. page_selected(índice) é emitido quando o usuário escolhe uma página."""
+    """Lista de páginas. add_section() cria um título; add_page() uma página.
+    page_selected(índice) é emitido quando o usuário escolhe uma página."""
 
     page_selected = Signal(int)
 
@@ -31,7 +25,6 @@ class Sidebar(QListWidget):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
         self.setMouseTracking(True)
-        self._keywords: dict[int, str] = {}
         self._from: Optional[tuple[float, float]] = None   # (y, altura) de onde o realce saiu
         self._t = 1.0                                       # progresso da animação (1 = parado)
         self._anim = None
@@ -52,11 +45,10 @@ class Sidebar(QListWidget):
         self.addItem(it)
         return it
 
-    def add_page(self, index: int, title: str, icon_name: str, keywords: str = "") -> QListWidgetItem:
+    def add_page(self, index: int, title: str, icon_name: str) -> QListWidgetItem:
         it = QListWidgetItem(icon(icon_name), title)
         it.setData(Qt.UserRole, index)
         it.setSizeHint(QSize(0, 36))
-        self._keywords[index] = fold(f"{title} {keywords}")
         self.addItem(it)
         return it
 
@@ -69,36 +61,6 @@ class Sidebar(QListWidget):
 
     def pages(self) -> list[QListWidgetItem]:
         return [self.item(i) for i in range(self.count()) if self.item(i).data(Qt.UserRole) is not None]
-
-    # ---------------------------------------------------------------- busca
-    def filter(self, text: str) -> int:
-        """Mostra só as páginas que combinam com o texto. Devolve quantas ficaram visíveis."""
-        q = fold(text.strip())
-        visible = 0
-        section = None
-        section_has = False
-        for i in range(self.count()):
-            it = self.item(i)
-            if it.data(Qt.UserRole + 1) == "section":
-                if section is not None:
-                    section.setHidden(not section_has)
-                section, section_has = it, False
-                continue
-            idx = it.data(Qt.UserRole)
-            hit = not q or all(w in self._keywords.get(idx, "") for w in q.split())
-            it.setHidden(not hit)
-            section_has |= hit
-            visible += hit
-        if section is not None:
-            section.setHidden(not section_has)
-        # sem animação: o realce pula para a nova posição do item atual
-        motion.stop(self._anim)
-        self._t = 1.0
-        self.viewport().update()
-        return visible
-
-    def first_visible(self) -> Optional[QListWidgetItem]:
-        return next((it for it in self.pages() if not it.isHidden()), None)
 
     # ---------------------------------------------------------------- realce animado
     def _content_rect(self, it) -> Optional[QRectF]:

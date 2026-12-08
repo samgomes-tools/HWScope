@@ -63,8 +63,8 @@ def test_about_dialog(monkeypatch):
     d.close()
 
 
-def test_sidebar_search_and_navigation(monkeypatch, tmp_path):
-    """Busca na barra lateral (sem acento), atalhos de página e a última página lembrada."""
+def test_remembers_page_and_interval(monkeypatch, tmp_path):
+    """A última página e o intervalo de atualização ficam salvos para a próxima abertura."""
     from PySide6.QtWidgets import QApplication
     from ui import theme
     from ui.window import MainWindow
@@ -75,27 +75,8 @@ def test_sidebar_search_and_navigation(monkeypatch, tmp_path):
     theme.apply_theme(app)
     w = MainWindow()
     try:
-        visible = lambda: [it.text() for it in w.sidebar.pages() if not it.isHidden()]  # noqa: E731
-        w.search.setText("memoria")          # sem acento; também acha pelo assunto
-        assert "Memória" in visible() and "CPU" not in visible()
-        w.search.setText("ventoinha")
-        assert visible() == ["Dispositivos"]
-        w.search.setText("smart")
-        assert visible() == ["Discos"]
-        w._open_first_match()
-        assert w.page_title.text() == "Discos"
-        w.search.setText("nada disso")
-        assert visible() == [] and not w.no_match.isHidden()
-        w.search.clear()
-        assert len(visible()) == w.tabs.count()
-
-        w.tabs.setCurrentIndex(0)
-        w.go_page(-1)
-        assert w.tabs.currentIndex() == w.tabs.count() - 1
-        w.go_page(1)
-        assert w.tabs.currentIndex() == 0
-
-        w.tabs.setCurrentIndex(3)
+        w.sidebar.setCurrentItem(w.sidebar.item_for(3))
+        assert w.tabs.currentIndex() == 3 and w.page_title.text() == "Placa-mãe"
         w.interval.setCurrentIndex(2)
         w._save_settings()
     finally:

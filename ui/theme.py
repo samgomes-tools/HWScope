@@ -259,13 +259,10 @@ QFrame#vline, QFrame#vsep {{ background: {T.border_soft}; border: none; }}
 
 /* barra lateral (Configurações do Sistema do Plasma 6) */
 QWidget#Side {{ background: {T.side}; }}
-QLineEdit#sideSearch {{ background: {T.view}; border: 1px solid {T.border_soft}; border-radius: {rc}; padding: 4px 6px; min-height: 22px; }}
-QLineEdit#sideSearch:focus {{ border-color: {T.accent}; }}
 QListWidget#Sidebar {{ background: transparent; border: none; outline: 0; padding: 4px 0; }}
 QListWidget#Sidebar::item {{ border-radius: {rc}; padding: 6px 10px; margin: 1px 8px; color: {T.text}; background: transparent; }}
 QListWidget#Sidebar::item:hover:!selected {{ background: {rgba(T.text, 0.06)}; }}
 QListWidget#Sidebar::item:selected {{ background: transparent; color: {T.text}; }}
-QLabel#sideEmpty {{ color: {T.muted}; padding: 12px; }}
 
 /* mensagem embutida (estilo KMessageWidget) */
 QFrame#Banner {{ background: {rgba(T.warn, 0.12)}; border: 1px solid {rgba(T.warn, 0.45)}; border-radius: {rf}; }}
