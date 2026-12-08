@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QGroupBox, QHBoxLayout, QHeade
 
 from core import health
 from core.hwinfo import human_bytes
-from ui.common import InfoGroup, Sparkline, bar, need_admin, scroll, set_css, temp_color
+from ui.common import InfoGroup, Sparkline, animate_tabs, bar, need_admin, scroll, set_css, temp_color
 from ui.theme import T, rgba, themed
 
 
@@ -196,16 +196,16 @@ class DiskTab(QWidget):
         c = QColor(col)
         life_txt = f"<br><span style='font-size:15px'>{life} %</span>" if life is not None else ""
         self.badge.setText(f"<span style='font-size:22px;font-weight:800'>{st}</span>{life_txt}")
-        set_css(self.badge, f"background:rgba({c.red()},{c.green()},{c.blue()},45); border:2px solid {col};"
-                                 f"border-radius:2px; color:{col};")
+        set_css(self.badge, f"background:rgba({c.red()},{c.green()},{c.blue()},38); border:1px solid "
+                                 f"rgba({c.red()},{c.green()},{c.blue()},140); border-radius:10px; color:{col};")
         t = self.temps.get(d["name"])
         if t is None:
             t = src.get("temp") if isinstance(src, dict) else None
         tc = QColor(temp_color(t))
         self.temp_badge.setText(f"<span style='font-size:18px;font-weight:700'>{t:.0f} °C</span>" if t is not None else
                                 "<span style='font-size:13px'>sem temperatura</span>")
-        set_css(self.temp_badge, f"background:rgba({tc.red()},{tc.green()},{tc.blue()},35); border:1px solid {tc.name()};"
-                                      f"border-radius:2px; color:{tc.name()};")
+        set_css(self.temp_badge, f"background:rgba({tc.red()},{tc.green()},{tc.blue()},30); border:1px solid "
+                                      f"rgba({tc.red()},{tc.green()},{tc.blue()},120); border-radius:10px; color:{tc.name()};")
         rs = src.get("reasons") if isinstance(src, dict) else None
         if rs:
             self.reasons.setText("• " + "\n• ".join(rs))
@@ -299,7 +299,7 @@ class DiskTab(QWidget):
             self.alert.setText("⚠ Piora desde a última leitura: " + "; ".join(info["history"]) +
                                ". Faça backup dos dados importantes.")
             self.alert.setStyleSheet(f"background:{rgba(T.bad, 0.14)}; border:1px solid {T.bad}; color:{T.text};"
-                                     "border-radius:4px; padding:8px 12px;")
+                                     "border-radius:10px; padding:8px 12px;")
             self.alert.show()
         self.smart_note.hide()
         rows = info.get("attrs") or []
@@ -331,6 +331,7 @@ class DisksTab(QWidget):
         L.setContentsMargins(14, 10, 14, 14)
         self.sub = QTabWidget()
         self.sub.setObjectName("subtabs")
+        animate_tabs(self.sub)
         self.sub.addTab(info, "Informações e saúde")
         self.sub.addTab(surface_tab, "Verificar superfície")
         self.sub.addTab(bench_tab, "Teste de velocidade")

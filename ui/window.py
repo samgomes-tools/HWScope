@@ -6,20 +6,22 @@ import sys
 import time
 
 from PySide6.QtCore import QMetaObject, QSize, QThread, QTimer, Qt, Signal, Slot
-from PySide6.QtGui import QBrush, QColor, QFont, QIcon, QPixmap
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFileDialog, QFrame,
-                               QHBoxLayout, QHeaderView, QLabel, QListWidget, QListWidgetItem, QMainWindow,
-                               QTableWidget, QTableWidgetItem, QTabWidget, QToolButton, QVBoxLayout, QWidget)
+from PySide6.QtGui import QAction, QIcon, QPixmap
+from PySide6.QtWidgets import (QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel,
+                               QMainWindow, QMenu, QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
 from core import diagnose, hwinfo as hw
-from core import health
-from core.hwinfo import human_bytes
+from ui import motion
 from ui.about import AboutDialog
 from ui.admin import AdminService, AdminTaskWorker, RaplService
 from ui.collector import Collector
-from ui.kit import ScopeDialog, btn, message
-from ui.common import ADMIN, fmt, need_admin, set_css, temp_color
-from ui.meta import APP_NAME, HERE
+from ui.common import ADMIN
+from ui.diag_dialog import show_diagnostics
+from ui.kit import btn, message
+from ui.meta import APP_NAME, APP_VERSION, HERE
+from ui.nav import Sidebar
+from ui.update import UpdateCheck, UpdateDialog, restart, show_uptodate
+from ui.settings import load_settings, save_settings
 from ui.tab_board import BoardTab, SystemTab
 from ui.tab_cpu import CachesTab, CpuTab
 from ui.tab_devices import DevicesTab
@@ -30,7 +32,10 @@ from ui.tab_memory import MemoryTab, SpdTab
 from ui.tab_overview import OverviewTab
 from ui.tab_stress import StressTab
 from ui.tab_surface import SurfaceTab
-from ui.theme import T, icon
+from ui.theme import icon
+
+
+INTERVALS = [500, 1000, 2000, 5000]   # opções de "Atualizar a cada", em ms
 
 
 class MainWindow(QMainWindow):
@@ -47,49 +52,48 @@ class MainWindow(QMainWindow):
         self.static = {}
         self.last = {}
 
-        # ---- barra lateral (estilo Centro de Informações / Configurações do Sistema do KDE)
+        # ---- barra lateral (Configurações do Sistema do Plasma 6): busca, seções e páginas
         side = QWidget()
         side.setObjectName("Side")
-        side.setFixedWidth(232)
+        side.setFixedWidth(240)
         sl = QVBoxLayout(side)
         sl.setContentsMargins(0, 0, 0, 0)
         sl.setSpacing(0)
         shead = QWidget()
         shead.setObjectName("SideHead")
-        shead.setFixedHeight(48)
+        shead.setFixedHeight(52)
         shl = QHBoxLayout(shead)
-        shl.setContentsMargins(12, 0, 8, 0)
+        shl.setContentsMargins(14, 0, 10, 0)
         shl.setSpacing(8)
         logo = QLabel()
         icon_pm = QPixmap(os.path.join(HERE, "hwscope.png"))
         if not icon_pm.isNull():
-            logo.setPixmap(icon_pm.scaled(24, 24, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            dpr = self.devicePixelRatioF() or 1
+            pm = icon_pm.scaled(int(26 * dpr), int(26 * dpr), Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            pm.setDevicePixelRatio(dpr)
+            logo.setPixmap(pm)
         shl.addWidget(logo)
         name = QLabel(APP_NAME)
         name.setObjectName("appName")
         shl.addWidget(name)
         shl.addStretch(1)
         sl.addWidget(shead)
-        self.sidebar = QListWidget()
-        self.sidebar.setObjectName("Sidebar")
-        self.sidebar.setIconSize(QSize(22, 22))
-        self.sidebar.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.sidebar.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
+        self.sidebar = Sidebar()
         sl.addWidget(self.sidebar, 1)
         self.status_pill = btn("…", "status", self.show_diag)
         self.status_pill.setProperty("state", "ok")
         foot = QWidget()
         fl = QHBoxLayout(foot)
-        fl.setContentsMargins(6, 4, 6, 6)
+        fl.setContentsMargins(8, 4, 8, 8)
         fl.addWidget(self.status_pill, 1)
         sl.addWidget(foot)
 
-        # ---- cabeçalho da página: título + ações
+        # ---- cabeçalho da página: título + ações principais + menu (padrão dos apps do Plasma 6)
         phead = QWidget()
         phead.setObjectName("PageHead")
-        phead.setFixedHeight(48)
+        phead.setFixedHeight(52)
         phl = QHBoxLayout(phead)
-        phl.setContentsMargins(16, 0, 10, 0)
+        phl.setContentsMargins(18, 0, 10, 0)
         phl.setSpacing(4)
         self.page_title = QLabel("")
         self.page_title.setObjectName("pageTitle")
@@ -99,27 +103,47 @@ class MainWindow(QMainWindow):
         self.page_sub.setObjectName("pageSub")
         phl.addWidget(self.page_sub, 0, Qt.AlignVCenter)
         phl.addStretch(1)
+        self.diag_btn = btn("Diagnóstico", "tool", self.show_diag, icon_name="tools-report-bug")
+        self.diag_btn.hide()   # só aparece quando há pendências
+        phl.addWidget(self.diag_btn)
         self.refresh_btn = btn("Atualizar", "tool", self.refresh_now, icon_name="view-refresh")
-        self.refresh_btn.setToolTip("Lê agora os sensores, as dependências e, no Modo administrador, o SMART dos discos")
+        self.refresh_btn.setToolTip("Lê agora os sensores, as dependências e, no Modo administrador, "
+                                    "o SMART dos discos")
         phl.addWidget(self.refresh_btn)
         self.admin_btn = btn("Modo administrador", "tool", self.activate_admin, icon_name="object-locked")
         self.admin_btn.setToolTip("Pede a senha uma única vez e libera tudo que precisa de root: sensores de "
                                   "disco/RAM, SPD, dmidecode, SMART completo, potência RAPL e verificação de superfície")
         phl.addWidget(self.admin_btn)
-        self.diag_btn = btn("Diagnóstico", "tool", self.show_diag, icon_name="tools-report-bug")
-        phl.addWidget(self.diag_btn)
-        self.export_btn = btn("Exportar", "tool", self.export, icon_name="document-export")
-        self.export_btn.setToolTip("Salvar um relatório completo em texto")
-        phl.addWidget(self.export_btn)
-        self.about_btn = btn("Sobre", "tool", self.about, icon_name="help-about")
-        phl.addWidget(self.about_btn)
+        self.menu_btn = QToolButton()
+        self.menu_btn.setObjectName("hamburger")
+        self.menu_btn.setIcon(icon("application-menu", "open-menu"))
+        if self.menu_btn.icon().isNull():
+            self.menu_btn.setText("☰")
+        self.menu_btn.setIconSize(QSize(18, 18))
+        self.menu_btn.setToolTip("Menu")
+        self.menu_btn.setPopupMode(QToolButton.InstantPopup)
+        self.menu = QMenu(self.menu_btn)
+        self.act_diag = self._action(self.menu, "Diagnóstico…", "tools-report-bug", self.show_diag)
+        self.act_export = self._action(self.menu, "Exportar relatório…", "document-export", self.export)
+        self.menu.addSeparator()
+        self.act_update = self._action(self.menu, "Procurar atualizações…", "view-refresh",
+                                       lambda: self.check_updates(manual=True))
+        self.act_auto_update = self._action(self.menu, "Procurar atualizações ao abrir", None,
+                                            self._toggle_auto_update)
+        self.act_auto_update.setCheckable(True)
+        self.act_auto_update.setChecked(load_settings().get("auto_update", True))
+        self.act_about = self._action(self.menu, f"Sobre o {APP_NAME}", "help-about", self.about)
+        self.menu.addSeparator()
+        self._action(self.menu, "Sair", "application-exit", self.close)
+        self.menu_btn.setMenu(self.menu)
+        phl.addWidget(self.menu_btn)
         QTimer.singleShot(1500, self.check_deps)
 
         # ---- mensagem embutida (Modo administrador desligado), no estilo KMessageWidget
         self.banner = QFrame()
         self.banner.setObjectName("Banner")
         bl = QHBoxLayout(self.banner)
-        bl.setContentsMargins(10, 6, 6, 6)
+        bl.setContentsMargins(12, 8, 8, 8)
         bl.setSpacing(10)
         bi = QLabel()
         bi.setPixmap(icon("dialog-warning").pixmap(22, 22))
@@ -130,14 +154,16 @@ class MainWindow(QMainWindow):
         bl.addWidget(bt, 1)
         bl.addWidget(btn("Ativar Modo administrador", "green", self.activate_admin, icon_name="object-unlocked"))
         close = QToolButton()
-        close.setText("✕")
+        close.setIcon(icon("window-close", "dialog-close"))
+        if close.icon().isNull():
+            close.setText("✕")
         close.setObjectName("bannerClose")
         close.setToolTip("Fechar")
-        close.clicked.connect(self.banner.hide)
+        close.clicked.connect(lambda: motion.reveal(self.banner_wrap, False))
         bl.addWidget(close)
         self.banner_wrap = QWidget()
         bwl = QVBoxLayout(self.banner_wrap)
-        bwl.setContentsMargins(12, 10, 12, 2)
+        bwl.setContentsMargins(16, 12, 16, 2)
         bwl.addWidget(self.banner)
         self.banner.hideEvent = lambda e: self.banner_wrap.hide()
         self.banner.showEvent = lambda e: self.banner_wrap.show()
@@ -169,6 +195,7 @@ class MainWindow(QMainWindow):
         self._smart_timer.timeout.connect(lambda: self._run_admin_tasks(("smart",)))
         self.cpu.set_rapl(self.rapl)
         self.stress.set_rapl(self.rapl)
+        # (página, nome, ícone, subtítulo)
         pages = (
             (None, "Hardware", None, None),
             (self.overview, "Visão geral", "computer", "Temperaturas e uso em tempo real"),
@@ -186,26 +213,13 @@ class MainWindow(QMainWindow):
         )
         self._page_info = {}
         for w_, name, ic, sub in pages:
-            it = QListWidgetItem(name)
             if w_ is None:
-                it.setFlags(Qt.NoItemFlags)
-                f = it.font()
-                f.setBold(True)
-                f.setPointSizeF(f.pointSizeF() * 0.9 if f.pointSizeF() > 0 else 9)
-                it.setFont(f)
-                it.setForeground(QBrush(QColor(T.muted)))
-                it.setSizeHint(QSize(0, 30))
-                self.sidebar.addItem(it)
+                self.sidebar.add_section(name)
                 continue
             idx = self.tabs.addTab(w_, name)
-            it.setIcon(icon(ic))
-            it.setData(Qt.UserRole, idx)
-            it.setSizeHint(QSize(0, 34))
-            self.sidebar.addItem(it)
+            it = self.sidebar.add_page(idx, name, ic)
             self._page_info[idx] = (name, sub, it)
-        self.sidebar.currentItemChanged.connect(
-            lambda it, _p: it is not None and it.data(Qt.UserRole) is not None
-            and self.tabs.setCurrentIndex(it.data(Qt.UserRole)))
+        self.sidebar.page_selected.connect(self.tabs.setCurrentIndex)
         self.tabs.currentChanged.connect(self._page_changed)
         self._page_changed(0)
         self.spdtab.spd_loaded.connect(lambda mods: self.mem.set_spd(mods))
@@ -215,6 +229,7 @@ class MainWindow(QMainWindow):
         rl.setSpacing(0)
         rl.addWidget(phead)
         rl.addWidget(self.banner_wrap)
+        rl.addWidget(self._build_update_bar())
         rl.addWidget(self.tabs, 1)
         central = QWidget()
         cl = QHBoxLayout(central)
@@ -238,7 +253,7 @@ class MainWindow(QMainWindow):
         self.interval.addItems(["0,5 s", "1 s", "2 s", "5 s"])
         self.interval.setCurrentIndex(1)
         self.interval.currentIndexChanged.connect(
-            lambda i: self.set_interval.emit([500, 1000, 2000, 5000][i]))
+            lambda i: self.set_interval.emit(INTERVALS[i]))
         ivl.addWidget(self.interval)
         self.statusBar().addPermanentWidget(iv)
 
@@ -250,7 +265,9 @@ class MainWindow(QMainWindow):
         self.collector.dynamic_ready.connect(self.on_dynamic)
         self.set_interval.connect(self.collector.set_interval)
         self.thread.start()
+        self._restore_settings()
 
+    # ---------------------------------------------------------------- navegação
     def _page_changed(self, idx):
         info = self._page_info.get(idx)
         if not info:
@@ -260,6 +277,38 @@ class MainWindow(QMainWindow):
         self.page_sub.setText(sub)
         if self.sidebar.currentItem() is not it:
             self.sidebar.setCurrentItem(it)
+        if self.isVisible():
+            motion.fade_in(self.tabs.currentWidget())
+
+    def _action(self, menu, text, icon_name, slot):
+        a = QAction(icon(icon_name) if icon_name else QIcon(), text, self)
+        a.triggered.connect(slot)
+        menu.addAction(a)
+        return a
+
+    # ---------------------------------------------------------------- preferências da janela
+    def _restore_settings(self):
+        st = load_settings()
+        geo = st.get("window")
+        if isinstance(geo, list) and len(geo) == 2:
+            w_, h_ = geo
+            if w_ >= self.minimumWidth() and h_ >= self.minimumHeight():
+                self.resize(w_, h_)
+        if st.get("maximized"):
+            self.setWindowState(self.windowState() | Qt.WindowMaximized)
+        page = st.get("page")
+        if isinstance(page, int) and 0 <= page < self.tabs.count():
+            self.tabs.setCurrentIndex(page)
+        iv = st.get("interval")
+        if iv in INTERVALS:
+            self.interval.setCurrentIndex(INTERVALS.index(iv))
+
+    def _save_settings(self):
+        st = {"page": self.tabs.currentIndex(), "interval": INTERVALS[self.interval.currentIndex()],
+              "maximized": self.isMaximized()}
+        if not self.isMaximized():
+            st["window"] = [self.width(), self.height()]
+        save_settings(**st)
 
     def shutdown(self):
         self.surface.stop()
@@ -273,6 +322,7 @@ class MainWindow(QMainWindow):
             self.thread.wait(1500)
 
     def closeEvent(self, ev):
+        self._save_settings()
         self.shutdown()
         super().closeEvent(ev)
 
@@ -290,18 +340,7 @@ class MainWindow(QMainWindow):
         self._spd_mods = s.get("spd") or []
         self.disk.set_static(s.get("disks", []))
         self.surface.set_disks(s.get("disks", []))
-        c = s["cpu"]
-        self.overview.cpu.name.setText(c.get("name", "—"))
-        self.overview.cpu.badge.setText(f"{c.get('cores')}C / {c.get('threads')}T")
-        dimms = [d for d in (s.get("dimms") or []) if d["present"]]
-        if dimms:
-            t = dimms[0].get("type") or ""
-            sp = dimms[0].get("configured") or dimms[0].get("speed")
-            self.overview.ram.badge.setText(f"{t} {sp + ' MT/s' if sp else ''}".strip())
-        disks = s.get("disks", [])
-        self.overview.disk.badge.setText(f"{len(disks)} disco(s)")
-        self.overview.disk.name.setText(
-            human_bytes(sum(d["size"] for d in disks), binary=False) + " no total" if disks else "—")
+        self.overview.set_static(s)
         self.update_causes()
 
     @Slot(object)
@@ -312,81 +351,11 @@ class MainWindow(QMainWindow):
         if self.rapl.active and self.rapl.package is not None:
             d["cpu_power"] = self.rapl.package
         self.last = d
-        ov = self.overview
-        ov.update_sensors(d["chips"])
         cpu = d.get("cpu", {})
         t = d.get("cpu_temp")
-        tot = cpu.get("total")
-        if t is not None:
-            ov.cpu.set_big(f"{t:.0f}°C", temp_color(t))
-            ov.cpu.spark.add(t)
-            ov.cpu.side.setText(f"uso <b>{tot:.0f}%</b>" if tot is not None else "")
-        else:
-            ov.cpu.set_big(f"{tot:.0f}%" if tot is not None else "—")
-            ov.cpu.spark.fixed_max = 100
-            ov.cpu.spark.add(tot)
-            ov.cpu.side.setText("sem sensor de\ntemperatura")
-        fr = cpu.get("freqs") or []
-        ov.cpu.foot.setText(f"Clock médio {sum(fr) / len(fr):.0f} MHz · máx {max(fr):.0f} MHz" if fr else "")
         gpus = d.get("gpus") or []
-        if gpus:
-            g = gpus[0]
-            ov.gpu.name.setText(g["name"])
-            ov.gpu.badge.setText(g["driver"] or "")
-            if g["temp"] is not None:
-                ov.gpu.set_big(f"{g['temp']:.0f}°C", temp_color(g["temp"]))
-                ov.gpu.spark.add(g["temp"])
-            else:
-                ov.gpu.set_big(fmt(g["busy"], "%") if g["busy"] is not None else "—")
-                ov.gpu.spark.fixed_max = 100
-                ov.gpu.spark.add(g["busy"])
-            side = []
-            if g["busy"] is not None and g["temp"] is not None:
-                side.append(f"uso <b>{g['busy']:.0f}%</b>")
-            if g["power"] is not None:
-                side.append(f"{g['power']:.0f} W")
-            ov.gpu.side.setText("<br>".join(side))
-            foot = []
-            if g["sclk"] is not None:
-                foot.append(f"GPU {g['sclk']:.0f} MHz")
-            if g["vram_used"] is not None and g["vram_total"]:
-                foot.append(f"VRAM {human_bytes(g['vram_used'])} / {human_bytes(g['vram_total'])}")
-            ov.gpu.foot.setText(" · ".join(foot))
-        else:
-            ov.gpu.name.setText("Nenhuma GPU detectada")
         m = d.get("mem") or {}
-        if m:
-            ov.ram.set_big(f"{m['percent']:.0f}%")
-            ov.ram.name.setText(f"{human_bytes(m['total'])} instalados")
-            rt = d.get("ram_temps") or []
-            if rt:
-                hot = max(t for _, t in rt)
-                ov.ram.side.setText(f"<span style='font-size:22px;font-weight:700;color:{temp_color(hot)}'>{hot:.0f}°C</span>"
-                                    f"<br>{human_bytes(m['used'])} em uso")
-            else:
-                ov.ram.side.setText(f"{human_bytes(m['used'])}<br>em uso")
-            ov.ram.spark.add(m["percent"])
-            ov.ram.foot.setText(f"Disponível {human_bytes(m['available'])} · Swap {m['swap_percent']:.0f}%")
-        # disco: maior temperatura e IO total
-        dtemps = [s["value"] for c in d["chips"] if c["kind"] == "disk" for s in c["sensors"] if s["type"] == "temp"]
-        disks = {x["name"] for x in self.static.get("disks", [])}
         io = d.get("io", {})
-        rd_ = sum(v[0] for k, v in io.items() if k in disks)
-        wr_ = sum(v[1] for k, v in io.items() if k in disks)
-        if dtemps:
-            ov.disk.set_big(f"{max(dtemps):.0f}°C", temp_color(max(dtemps)))
-            ov.disk.spark.add(max(dtemps))
-        else:
-            ov.disk.set_big(f"{(rd_ + wr_) / 1e6:.1f}", None)
-            ov.disk.big.setText(f"{(rd_ + wr_) / 1e6:.1f} <span style='font-size:14px;color:{T.muted}'>MB/s</span>")
-            ov.disk.spark.add((rd_ + wr_) / 1e6)
-        ov.disk.side.setText(f"↓ {rd_ / 1e6:.1f} MB/s<br>↑ {wr_ / 1e6:.1f} MB/s")
-        root = next((p for ps in d.get("parts", {}).values() for p in ps if p["mount"] == "/"), None)
-        foot = f"Raiz (/): {root['percent']:.0f}% usado de {human_bytes(root['total'], binary=False)}" if root and root["total"] else ""
-        if not dtemps:
-            foot = need_admin("Sem temperatura — use o “Modo administrador”", "Os discos não informam temperatura")
-        ov.disk.foot.setText(foot)
-
         self.cpu.set_dynamic(cpu, t, d.get("core_temps"), d.get("vcore"), d.get("cpu_power"))
         if self.rapl.active:
             self.cpu.set_rapl(self.rapl)
@@ -399,10 +368,7 @@ class MainWindow(QMainWindow):
         self.gpu.set_dynamic(gpus, t, m)
         self.disk.set_dynamic(d["chips"], d.get("parts", {}), io, d.get("disk_health"))
         self.diskbench.set_parts(d.get("parts", {}))
-        ws = self.disk.worst_status()
-        if ws:
-            ov.disk.badge.setText(f"{len(self.static.get('disks', []))} disco(s) · {ws}")
-            set_css(ov.disk.badge, f"color:{health.COLORS.get(ws, T.muted)};")
+        self.overview.set_dynamic(d, self.static, self.disk.worst_status())
         self.sysinfo.set_uptime(d.get("uptime"))
         self.sysinfo.set_swap(d.get("swap"))
         dv = self.devices
@@ -416,7 +382,7 @@ class MainWindow(QMainWindow):
         dv.set_net_counters(d.get("net_ctr") or {})
         dv.set_batteries(d.get("bats") or [], d.get("ac"))
         dv.set_fans(d.get("fans") or [])
-        ov.fan_names = dv.tree_names(d.get("fans") or [])
+        self.overview.fan_names = dv.tree_names(d.get("fans") or [])
         self.stress.feed(d)
         nsens = sum(len(c["sensors"]) for c in d["chips"])
         self.status.setText(f"{nsens} sensores · ligado há {hw.fmt_uptime(d.get('uptime'))} · "
@@ -552,6 +518,8 @@ class MainWindow(QMainWindow):
             self.status_pill.setToolTip("Clique para ver o que instalar")
             self.diag_btn.setToolTip("Faltam programas: " + ", ".join(d["exe"] for d in miss) +
                                      "\nClique para ver o que instalar.")
+            self.diag_btn.show()
+            self.act_diag.setText(f"Diagnóstico ({len(miss)})…")
         else:
             self.diag_btn.setText("Diagnóstico")
             self.diag_btn.setIcon(icon("tools-report-bug"))
@@ -561,139 +529,16 @@ class MainWindow(QMainWindow):
             self.status_pill.setProperty("state", "ok")
             self.status_pill.setToolTip("Todas as dependências essenciais e recomendadas estão instaladas")
             self.diag_btn.setToolTip("Todas as dependências essenciais e recomendadas estão instaladas")
+            self.diag_btn.hide()
+            self.act_diag.setText("Diagnóstico…")
         for b in (self.diag_btn, self.status_pill):
             b.style().unpolish(b)
             b.style().polish(b)
 
     def show_diag(self):
-        from PySide6.QtWidgets import QPlainTextEdit, QLineEdit
         self.check_deps()
-        deps = getattr(self, "deps", None) or {"deps": [], "kmods": [], "install": "", "family": "apt"}
-        miss = sum(1 for d in deps["deps"] if not d["ok"] and d["level"] in ("essencial", "recomendado"))
-        dlg = ScopeDialog(self, "Diagnóstico",
-                          f"Faltam {miss} programa(s) recomendado(s)" if miss else "Todos os programas necessários estão instalados")
-        dlg.resize(920, 760)
-        dlg.setMinimumSize(760, 560)
-        # conteúdo numa área com rolagem: as tabelas mantêm a altura e nada se sobrepõe
-        from PySide6.QtWidgets import QLayout, QScrollArea
-        inner = QWidget()
-        inner.setObjectName("dlgBody")
-        lay = QVBoxLayout(inner)
-        lay.setContentsMargins(0, 0, 8, 0)
-        lay.setSpacing(8)
-        lay.setSizeConstraint(QLayout.SetMinimumSize)
-        sa = QScrollArea()
-        sa.setWidgetResizable(True)
-        sa.setFrameShape(QFrame.NoFrame)
-        sa.setWidget(inner)
-        dlg.body.addWidget(sa, 1)
-        t = QLabel("Dependências")
-        t.setObjectName("section")
-        lay.addWidget(t)
-        tbl = QTableWidget(len(deps["deps"]), 5)
-        tbl.setHorizontalHeaderLabels(["", "Programa", "Para que serve", "Nível", "Pacote"])
-        tbl.verticalHeader().setVisible(False)
-        tbl.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        tbl.setSelectionMode(QAbstractItemView.NoSelection)
-        hh = tbl.horizontalHeader()
-        hh.setSectionResizeMode(QHeaderView.ResizeToContents)
-        hh.setSectionResizeMode(2, QHeaderView.Stretch)
-        for r, d in enumerate(deps["deps"]):
-            col = T.good if d["ok"] else (T.bad if d["level"] == "essencial" else
-                                             T.warn if d["level"] == "recomendado" else T.muted)
-            vals = ["✔" if d["ok"] else "✖", d["exe"], d["why"], d["level"], d["pkg"] if not d["ok"] else "instalado"]
-            for c, v in enumerate(vals):
-                it = QTableWidgetItem(v)
-                if c in (0, 4) or (c == 3 and not d["ok"]):
-                    it.setForeground(QBrush(QColor(col)))
-                if c == 0:
-                    it.setTextAlignment(Qt.AlignCenter)
-                tbl.setItem(r, c, it)
-            tbl.setRowHeight(r, 26)
-        tbl.setFixedHeight(36 + 26 * max(len(deps["deps"]), 1))
-        lay.addWidget(tbl)
-        row = QHBoxLayout()
-        if deps["install"]:
-            lab = QLabel("Para instalar o que falta:")
-            row.addWidget(lab)
-            cmd = QLineEdit(deps["install"])
-            cmd.setReadOnly(True)
-            cmd.setFont(QFont("monospace", 10))
-            row.addWidget(cmd, 1)
-            cbtn = btn("Copiar comando", "blue")
-            cbtn.clicked.connect(lambda: QApplication.clipboard().setText(deps["install"]))
-            row.addWidget(cbtn)
-        else:
-            ok = QLabel("✔ Todos os programas necessários estão instalados.")
-            ok.setStyleSheet(f"color:{T.good}; font-weight:600;")
-            row.addWidget(ok)
-        lay.addLayout(row)
-        if any(d["exe"] == "nvidia-smi" and not d["ok"] for d in deps["deps"]):
-            nv = QLabel("GPU NVIDIA sem o driver proprietário: instale-o pela ferramenta de drivers da sua distro "
-                        "(ex.: “Drivers adicionais” no Ubuntu/Mint).")
-            nv.setWordWrap(True)
-            nv.setStyleSheet(f"color:{T.warn};")
-            lay.addWidget(nv)
-        t2 = QLabel("Drivers de sensores do kernel")
-        t2.setObjectName("section")
-        lay.addWidget(t2)
-        km = QTableWidget(len(deps["kmods"]), 3)
-        km.setHorizontalHeaderLabels(["Driver", "Para que serve", "Estado"])
-        km.verticalHeader().setVisible(False)
-        km.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        km.setSelectionMode(QAbstractItemView.NoSelection)
-        kh = km.horizontalHeader()
-        kh.setSectionResizeMode(QHeaderView.ResizeToContents)
-        kh.setSectionResizeMode(1, QHeaderView.Stretch)
-        for r, m in enumerate(deps["kmods"]):
-            tried = getattr(self, "admin_mods", {}).get(m["name"])
-            if m["loaded"]:
-                st, col = "carregado", T.good
-            elif tried and tried[0] == "FAIL":
-                why = tried[1].lower()
-                if m["name"] in ("nct6775", "it87") and getattr(self, "admin_acpi", False):
-                    st = "bloqueado pelo firmware da placa (conflito ACPI)"
-                elif "no such device" in why or "no such" in why:
-                    st = "testado: este chip não existe nesta placa"
-                elif "not found" in why:
-                    st = "não existe neste kernel"
-                else:
-                    st = f"falhou: {tried[1][:80]}" if tried[1] else "testado: não carregou"
-                col = T.muted
-            elif tried and tried[0] == "OK":
-                st, col = "carregado e descarregado (sem hardware compatível)", T.muted
-            elif m["available"]:
-                st, col = ("disponível — será usado pelo Modo administrador" if not self.admin.active
-                           else "disponível"), T.warn
-            else:
-                st, col = "não existe neste kernel", T.muted
-            for c, v in enumerate([m["name"], m["why"], st]):
-                it = QTableWidgetItem(v)
-                if c == 2:
-                    it.setForeground(QBrush(QColor(col)))
-                km.setItem(r, c, it)
-            km.setRowHeight(r, 26)
-        km.setFixedHeight(36 + 26 * max(len(deps["kmods"]), 1))
-        lay.addWidget(km)
-        t3 = QLabel("Sensores e discos")
-        t3.setObjectName("section")
-        lay.addWidget(t3)
-        txt = hw.diagnostics(self.static, self.last)
-        dep_txt = "Dependências:\n" + "\n".join(
-            f"  {'OK ' if d['ok'] else 'FALTA'}  {d['exe']:<15} {d['level']:<12} {d['pkg']}" for d in deps["deps"])
-        if deps["install"]:
-            dep_txt += f"\n  Instalar: {deps['install']}"
-        dep_txt += "\n\nDrivers do kernel:\n" + "\n".join(
-            f"  {m['name']:<10} {'carregado' if m['loaded'] else 'disponível' if m['available'] else 'ausente'}"
-            for m in deps["kmods"])
-        full = dep_txt + "\n\n" + txt
-        ed = QPlainTextEdit(txt)
-        ed.setReadOnly(True)
-        ed.setMinimumHeight(220)
-        lay.addWidget(ed, 1)
-        dlg.add_button("Copiar tudo", None, lambda: QApplication.clipboard().setText(full), icon_name="edit-copy")
-        dlg.add_button("Fechar", None, dlg.reject).setDefault(True)
-        dlg.exec()
+        show_diagnostics(self, getattr(self, "deps", None), self.static, self.last, self.admin.active,
+                         getattr(self, "admin_mods", {}), getattr(self, "admin_acpi", False))
 
     def export(self):
         if not self.static or not self.last:
@@ -715,6 +560,86 @@ class MainWindow(QMainWindow):
         if self.admin.active:
             self._run_admin_tasks(("smart",))
         self.status.setText("Atualizando…")
+
+    # ---------------------------------------------------------------- atualizações (GitHub)
+    def _build_update_bar(self):
+        """Aviso embutido de versão nova (fica escondido até haver uma)."""
+        box = QFrame()
+        box.setObjectName("Cause")
+        box.setProperty("level", "info")
+        bl = QHBoxLayout(box)
+        bl.setContentsMargins(12, 8, 8, 8)
+        bl.setSpacing(10)
+        ic = QLabel()
+        ic.setPixmap(icon("dialog-information").pixmap(22, 22))
+        bl.addWidget(ic, 0, Qt.AlignVCenter)
+        self.update_text = QLabel("")
+        self.update_text.setWordWrap(True)
+        bl.addWidget(self.update_text, 1)
+        bl.addWidget(btn("Ver novidades", "green", self._open_update))
+        close = QToolButton()
+        close.setIcon(icon("window-close", "dialog-close"))
+        if close.icon().isNull():
+            close.setText("✕")
+        close.setObjectName("bannerClose")
+        close.setToolTip("Fechar")
+        close.clicked.connect(lambda: motion.reveal(self.update_wrap, False))
+        bl.addWidget(close)
+        self.update_wrap = QWidget()
+        wl = QVBoxLayout(self.update_wrap)
+        wl.setContentsMargins(16, 12, 16, 2)
+        wl.addWidget(box)
+        self.update_wrap.hide()
+        self._update_info = None
+        self._update_check = None
+        if load_settings().get("auto_update", True) and not os.environ.get("HWSCOPE_NO_UPDATE") \
+                and not os.environ.get("HWSCOPE_SCREENSHOT"):
+            QTimer.singleShot(6000, self.check_updates)
+        return self.update_wrap
+
+    def _toggle_auto_update(self, on):
+        save_settings(auto_update=bool(on))
+
+    def check_updates(self, manual=False):
+        """Consulta a última release no GitHub em segundo plano. manual=True também avisa quando
+        não há nada novo ou quando a consulta falha (na verificação automática fica em silêncio)."""
+        if self._update_check is not None and self._update_check.isRunning():
+            return
+        chk = UpdateCheck(self)
+        chk.found.connect(lambda info: self._update_found(info, manual))
+        if manual:
+            self.status.setText("Procurando atualizações…")
+            chk.uptodate.connect(lambda info: (self.status.setText("Nenhuma atualização disponível"),
+                                               show_uptodate(self, info)))
+            chk.failed.connect(lambda t: message(self, "Atualizações", t, "warn"))
+        self._update_check = chk
+        chk.start()
+
+    def _update_found(self, info, manual):
+        self._update_info = info
+        if not manual and load_settings().get("skip_version") == info["version"]:
+            return
+        self.update_text.setText(f"<b>{APP_NAME} {info['version']}</b> está disponível "
+                                 f"(você usa a {APP_VERSION}).")
+        if manual:
+            self._open_update()
+        elif self.update_wrap.isHidden():
+            motion.reveal(self.update_wrap, True)
+
+    def _open_update(self):
+        info = self._update_info
+        if not info:
+            return
+        d = UpdateDialog(self, info)
+        d.skip.connect(lambda v: (save_settings(skip_version=v), self.update_wrap.hide()))
+        d.exec()
+        if d.restart_to:
+            if d.result():
+                restart(d.restart_to)
+                self.close()
+            else:
+                self.update_text.setText(f"<b>{APP_NAME} {info['version']}</b> já foi baixado. "
+                                         "Reinicie para usar a versão nova.")
 
     def about(self):
         AboutDialog(self, admin_active=self.admin.active).exec()

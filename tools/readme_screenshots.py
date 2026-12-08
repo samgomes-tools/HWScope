@@ -24,7 +24,7 @@ LIGHT = [("visao-geral-claro", "overview", None), ("discos-claro", "disks_tab", 
 
 def run_theme(out, theme, shots, about):
     """Roda numa instância separada do Python (o tema é lido na abertura)."""
-    env = dict(os.environ, HWSCOPE_THEME=theme, QT_QPA_PLATFORM=os.environ.get("QT_QPA_PLATFORM", "offscreen"))
+    env = dict(os.environ, HWSCOPE_THEME=theme, HWSCOPE_NO_ANIM="1", HWSCOPE_NO_UPDATE="1", QT_QPA_PLATFORM=os.environ.get("QT_QPA_PLATFORM", "offscreen"))
     code = f"""
 import os, sys, tempfile
 sys.path.insert(0, {BASE!r}); sys.path.insert(0, {os.path.join(BASE, "tests")!r})

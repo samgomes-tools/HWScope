@@ -61,3 +61,64 @@ def test_about_dialog(monkeypatch):
     assert f["Modo admin"].text() == "ativo"
     assert f["Kernel"].text() not in ("", "—")
     d.close()
+
+
+def test_remembers_page_and_interval(monkeypatch, tmp_path):
+    """A última página e o intervalo de atualização ficam salvos para a próxima abertura."""
+    from PySide6.QtWidgets import QApplication
+    from ui import theme
+    from ui.window import MainWindow
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setenv("HWSCOPE_NO_ANIM", "1")
+    app = QApplication.instance() or QApplication([])
+    theme.apply_theme(app)
+    w = MainWindow()
+    try:
+        w.sidebar.setCurrentItem(w.sidebar.item_for(3))
+        assert w.tabs.currentIndex() == 3 and w.page_title.text() == "Placa-mãe"
+        w.interval.setCurrentIndex(2)
+        w._save_settings()
+    finally:
+        w.shutdown()
+    w2 = MainWindow()
+    try:
+        assert w2.tabs.currentIndex() == 3 and w2.interval.currentIndex() == 2
+    finally:
+        w2.shutdown()
+
+
+def test_overview_and_animated_widgets(monkeypatch):
+    from PySide6.QtWidgets import QApplication
+    from ui import theme
+    from ui.common import Sparkline, StatCard
+    from ui.kit import UsageBar
+    from ui.tab_overview import OverviewTab
+
+    monkeypatch.setenv("HWSCOPE_NO_ANIM", "1")
+    app = QApplication.instance() or QApplication([])
+    theme.apply_theme(app)
+    ov = OverviewTab()
+    chips = [{"id": "k10", "kind": "cpu", "title": "k10temp", "name": "k10temp", "path": "/x",
+              "sensors": [{"key": "t1", "label": "Tctl", "value": 50.0, "unit": "°C", "type": "temp",
+                           "crit": None, "max": None}]},
+             {"id": "nv", "kind": "disk", "title": "nvme", "name": "nvme", "path": "/y",
+              "sensors": [{"key": "t2", "label": "Composite", "value": 40.0, "unit": "°C", "type": "temp",
+                           "crit": None, "max": None}]}]
+    ov.update_sensors(chips)
+    assert ov.count.text() == "2 sensores"
+
+    card = StatCard("Teste", "cpu")
+    card.set_value(54.4, "°C")
+    assert card.big.text().startswith("54")
+    card.set_value(None)
+    assert card.big.text() == "—"
+    bar = UsageBar()
+    bar.setRange(0, 1000)
+    bar.setValue(500)
+    assert bar.shown_frac() == 0.5
+    sp = Sparkline("cpu")
+    for v in (1, 5, None, 3):
+        sp.add(v)
+    sp.resize(200, 60)
+    sp.grab()   # desenha sem erro, com buraco (None) no meio

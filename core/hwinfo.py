@@ -111,7 +111,8 @@ def _pci_db():
         return _PCI_DB
     vendors, devices, subs = {}, {}, {}
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    for cand in ("/usr/share/hwdata/pci.ids", "/usr/share/misc/pci.ids",
+    # HWSCOPE_PCI_IDS força um arquivo (os testes usam o data/pci.ids para não depender da distro)
+    for cand in (os.environ.get("HWSCOPE_PCI_IDS") or "/usr/share/hwdata/pci.ids", "/usr/share/misc/pci.ids",
                  "/usr/share/pci.ids", os.path.join(here, "data", "pci.ids")):
         if os.path.exists(cand):
             try:

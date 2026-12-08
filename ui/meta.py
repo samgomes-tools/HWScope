@@ -7,7 +7,7 @@ import os
 APP_NAME = "HWScope"
 
 
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.1.0"
 
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
