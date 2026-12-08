@@ -1,5 +1,25 @@
 # Histórico de versões
 
+## 1.1.0
+- **Visual renovado no estilo do Plasma 6**, mantendo o tema do KDE (cores, cor de destaque, fonte e
+  ícones do sistema): cantos arredondados, cartões com mais respiro, campos sem moldura, abas internas
+  em "pílula", tabelas mais limpas e barras de rolagem finas.
+- **Gráficos mais suaves**: curvas em vez de linhas quebradas, deslizam a cada leitura nova e marcam
+  o valor atual com um ponto.
+- **Animações discretas**: o realce da barra lateral desliza até a página escolhida, as páginas
+  surgem suavemente, os números da Visão geral contam até o valor novo e as barras de uso deslizam.
+  `HWSCOPE_NO_ANIM=1` desliga todas.
+- **Busca na barra lateral** (Ctrl+F), como nas Configurações do Sistema: acha páginas pelo nome ou
+  pelo assunto, com ou sem acento ("temperatura", "smart", "wi-fi"…).
+- **Filtro de sensores** na Visão geral e contagem de sensores.
+- **Menu do aplicativo** (☰) com Diagnóstico, Exportar, Atalhos e Sobre; o botão Diagnóstico só
+  aparece no cabeçalho quando há pendências.
+- **Atalhos de teclado**: Ctrl+1…9 para as páginas, Ctrl+PgUp/PgDown, F5, Ctrl+D, Ctrl+E, F1, Ctrl+Q.
+- O app lembra a última página, o tamanho da janela e o intervalo de atualização.
+- Código: Visão geral e Diagnóstico em módulos próprios, animações centralizadas em `ui/motion.py`
+  e barra lateral em `ui/nav.py`; testes novos para busca, navegação e preferências.
+- Correção: os testes não dependem mais do `pci.ids` da distro (fazia a geração do AppImage falhar).
+
 ## 1.0.1
 - **Erros do SPD e dos sensores da placa-mãe identificados na própria aba.** Quando os pentes ou as
   ventoinhas/temperaturas da placa não são lidos, a aba SPD ou Dispositivos › Ventoinhas informa qual

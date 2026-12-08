@@ -449,7 +449,7 @@ class SurfaceTab(QWidget):
         self.banner.setText(text)
         c = QColor(color)
         self.banner.setStyleSheet(f"background:rgba({c.red()},{c.green()},{c.blue()},40); border:1px solid {color}; color:{color};"
-                                  f"border-radius:2px; padding:8px 12px; font-weight:600;")
+                                  f"border-radius:10px; padding:8px 12px; font-weight:600;")
         self.banner.show()
 
     def save(self):

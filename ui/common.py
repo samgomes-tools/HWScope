@@ -3,12 +3,13 @@ from __future__ import annotations
 
 from collections import deque
 
-from PySide6.QtCore import Qt, QPointF
+from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QBrush, QColor, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QFrame, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
                                QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
-from ui.theme import T, tcolor, themed
+from ui import motion
+from ui.theme import T, mix, tcolor
 
 
 ADMIN = {"on": False, "rapl": False}
@@ -46,6 +47,11 @@ def set_css(w, css):
         w.setStyleSheet(css)
 
 class Sparkline(QWidget):
+    """Gráfico de linha dos últimos N valores, no estilo do Monitor do Sistema do Plasma:
+    curva suave com preenchimento em degradê, que desliza para a esquerda quando chega um valor novo.
+
+    data2 (opcional): segunda série tracejada (ex.: temperatura sobre o uso)."""
+
     def __init__(self, color, maxlen=120, fixed_max=None, parent=None):
         super().__init__(parent)
         self.color = color
@@ -53,6 +59,9 @@ class Sparkline(QWidget):
         self.data2 = deque(maxlen=maxlen)
         self.color2 = "temp"
         self.fixed_max = fixed_max
+        self._shift = 0.0      # 1 → 0 enquanto o gráfico desliza um passo
+        self._anim = None
+        self._mx = None        # escala exibida (acompanha a real com suavidade)
         self.setMinimumHeight(54)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
 
@@ -60,71 +69,157 @@ class Sparkline(QWidget):
         self.data.append(v if v is not None else float("nan"))
         if v2 is not None or self.data2:
             self.data2.append(v2 if v2 is not None else float("nan"))
+        motion.stop(self._anim)
+        self._anim = None
+        if self.isVisible() and len(self.data) > 1 and self.data.maxlen <= 300:
+            self._anim = motion.tween(self, 1.0, 0.0, motion.SLOW, self._set_shift,
+                                      curve=QEasingCurve.OutQuad)
+        else:
+            self._shift = 0.0
+            self.update()
+
+    def _set_shift(self, v):
+        self._shift = v
         self.update()
 
     def clear(self):
         self.data.clear()
         self.data2.clear()
+        self._mx = None
         self.update()
 
-    def _path(self, data, w, h, top, mx, mn):
+    def _points(self, data, w, h, top, mx):
         n = self.data.maxlen
-        path = QPainterPath()
-        started = False
-        start_x = 0
+        step = w / (n - 1)
         pts = list(data)
+        out, run = [], []
         for i, v in enumerate(pts):
-            if v != v:  # NaN
+            if v != v:  # NaN interrompe a linha
+                if run:
+                    out.append(run)
+                run = []
                 continue
-            x = w - (len(pts) - 1 - i) * (w / (n - 1))
-            y = top + h - (v - mn) / (mx - mn or 1) * h
-            y = max(top, min(top + h, y))
-            if not started:
-                path.moveTo(x, y)
-                start_x = x
-                started = True
-            else:
-                path.lineTo(x, y)
-        return path, started, start_x
+            x = w - (len(pts) - 1 - i - self._shift) * step
+            y = top + h - v / (mx or 1) * h
+            run.append(QPointF(x, max(top, min(top + h, y))))
+        if run:
+            out.append(run)
+        return out
+
+    @staticmethod
+    def _smooth(run):
+        """Curva que passa por todos os pontos (Catmull-Rom convertida em Bézier)."""
+        path = QPainterPath(run[0])
+        if len(run) == 2:
+            path.lineTo(run[1])
+            return path
+        for i in range(len(run) - 1):
+            p0 = run[i - 1] if i > 0 else run[i]
+            p1, p2 = run[i], run[i + 1]
+            p3 = run[i + 2] if i + 2 < len(run) else p2
+            c1 = QPointF(p1.x() + (p2.x() - p0.x()) / 6, p1.y() + (p2.y() - p0.y()) / 6)
+            c2 = QPointF(p2.x() - (p3.x() - p1.x()) / 6, p2.y() - (p3.y() - p1.y()) / 6)
+            # não deixa a curva passar do topo/base por "exagero" da interpolação
+            lo, hi = min(p1.y(), p2.y()), max(p1.y(), p2.y())
+            c1.setY(max(lo, min(hi, c1.y())))
+            c2.setY(max(lo, min(hi, c2.y())))
+            path.cubicTo(c1, c2, p2)
+        return path
 
     def paintEvent(self, ev):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        r = self.rect()
-        p.fillRect(r, QColor(T.panel2))
-        p.setPen(QPen(QColor(T.border), 1))
+        r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        frame = QPainterPath()
+        frame.addRoundedRect(r, 6, 6)
+        p.fillPath(frame, QColor(mix(T.window, T.text, 0.035 if T.dark else 0.025)))
+        p.setClipPath(frame)
+        grid = QPen(QColor(T.border_soft), 1, Qt.DotLine)
+        p.setPen(grid)
         for i in range(1, 4):
-            y = r.height() * i / 4
+            y = round(r.height() * i / 4) + 0.5
             p.drawLine(QPointF(0, y), QPointF(r.width(), y))
         vals = [v for v in list(self.data) + list(self.data2) if v == v]
         if not vals:
             p.end()
             return
-        mx = self.fixed_max or max(max(vals) * 1.15, 1)
-        mn = 0
-        top, h, w = 4, r.height() - 6, r.width()
+        target = self.fixed_max or max(max(vals) * 1.15, 1)
+        # a escala acompanha a real aos poucos (sem pulos quando aparece um pico)
+        self._mx = target if self._mx is None or self.fixed_max else self._mx + (target - self._mx) * 0.35
+        if abs(self._mx - target) > target * 0.01:
+            QTimer.singleShot(16, self.update)
+        mx = self._mx
+        top, h, w = 6, r.height() - 8, r.width()
         if self.data2:
-            path2, ok2, _ = self._path(self.data2, w, h, top, mx, mn)
-            if ok2:
-                p.setPen(QPen(tcolor(self.color2), 1.3, Qt.DashLine))
-                p.drawPath(path2)
-        path, ok, sx = self._path(self.data, w, h, top, mx, mn)
-        if ok:
+            pen2 = QPen(tcolor(self.color2), 1.4, Qt.DashLine)
+            pen2.setCapStyle(Qt.RoundCap)
+            p.setPen(pen2)
+            for run in self._points(self.data2, w, h, top, mx):
+                if len(run) > 1:
+                    p.drawPath(self._smooth(run))
+        col = tcolor(self.color)
+        last = None
+        for run in self._points(self.data, w, h, top, mx):
+            if len(run) < 2:
+                last = run[-1]
+                continue
+            path = self._smooth(run)
             fill = QPainterPath(path)
-            fill.lineTo(w, top + h)
-            fill.lineTo(sx, top + h)
+            fill.lineTo(run[-1].x(), top + h + 2)
+            fill.lineTo(run[0].x(), top + h + 2)
             fill.closeSubpath()
             g = QLinearGradient(0, top, 0, top + h)
-            c1 = tcolor(self.color)
-            c1.setAlpha(110)
-            c2 = tcolor(self.color)
-            c2.setAlpha(8)
+            c1, c2 = QColor(col), QColor(col)
+            c1.setAlpha(95)
+            c2.setAlpha(0)
             g.setColorAt(0, c1)
             g.setColorAt(1, c2)
             p.fillPath(fill, QBrush(g))
-            p.setPen(QPen(tcolor(self.color), 2))
+            pen = QPen(col, 2)
+            pen.setCapStyle(Qt.RoundCap)
+            pen.setJoinStyle(Qt.RoundJoin)
+            p.setPen(pen)
             p.drawPath(path)
+            last = run[-1]
+        if last is not None and self.data and self.data[-1] == self.data[-1]:
+            halo = QColor(col)
+            halo.setAlpha(60)
+            p.setPen(Qt.NoPen)
+            p.setBrush(halo)
+            p.drawEllipse(last, 6, 6)
+            p.setBrush(col)
+            p.drawEllipse(last, 3, 3)
         p.end()
+
+
+class ElidedLabel(QLabel):
+    """Rótulo de uma linha que termina em "…" quando não cabe (o texto inteiro fica na dica)."""
+
+    def __init__(self, text=""):
+        super().__init__()
+        self._full = ""
+        self.setMinimumWidth(10)
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.setText(text)
+
+    def setText(self, text):
+        text = text or ""
+        if text == self._full:
+            return
+        self._full = text
+        self._elide()
+
+    def text(self):
+        return self._full
+
+    def _elide(self):
+        shown = self.fontMetrics().elidedText(self._full, Qt.ElideRight, max(self.width(), 10))
+        super().setText(shown)
+        self.setToolTip(self._full if shown != self._full else "")
+
+    def resizeEvent(self, ev):
+        super().resizeEvent(ev)
+        self._elide()
 
 
 class _Badge(QLabel):
@@ -140,34 +235,39 @@ class _Badge(QLabel):
 
 
 class StatCard(QFrame):
+    """Cartão da Visão geral: título, nome do componente, valor grande, gráfico e rodapé.
+    O valor "conta" até o novo número e a borda acende suavemente sob o mouse."""
+
     def __init__(self, title, color, fixed_max=None):
         super().__init__()
         self.setObjectName("card")
         self.color = color
+        self._hover = 0.0
+        self._hover_anim = None
+        self._num = None          # número exibido agora (para animar a contagem)
+        self._num_anim = None
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(14, 12, 14, 12)
+        lay.setContentsMargins(16, 14, 16, 14)
         lay.setSpacing(4)
         top = QHBoxLayout()
-        dot = QLabel("●")
-        themed(dot, lambda w: w.setStyleSheet(f"color:{tcolor(color).name()}; font-size:13px;"))
+        top.setSpacing(8)
+        dot = _Dot(color)
         t = QLabel(title)
         t.setObjectName("cardTitle")
-        top.addWidget(dot)
+        top.addWidget(dot, 0, Qt.AlignVCenter)
         top.addWidget(t)
         top.addStretch()
         self.badge = _Badge("")
         self.badge.setObjectName("badge")
         top.addWidget(self.badge)
         lay.addLayout(top)
-        self.name = QLabel("—")
+        self.name = ElidedLabel("—")
         self.name.setObjectName("cardName")
-        self.name.setWordWrap(False)
-        self.name.setMinimumWidth(10)
-        self.name.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         lay.addWidget(self.name)
         row = QHBoxLayout()
         self.big = QLabel("—")
         self.big.setObjectName("big")
+        self.big.setTextFormat(Qt.RichText)
         row.addWidget(self.big)
         row.addStretch()
         self.side = QLabel("")
@@ -175,15 +275,84 @@ class StatCard(QFrame):
         self.side.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         row.addWidget(self.side)
         lay.addLayout(row)
+        lay.addSpacing(4)
         self.spark = Sparkline(color, fixed_max=fixed_max)
         lay.addWidget(self.spark, 1)
-        self.foot = QLabel("")
+        self.foot = ElidedLabel("")
         self.foot.setObjectName("muted")
         lay.addWidget(self.foot)
 
+    # ---- valor grande
     def set_big(self, text, color=None):
+        """Texto livre (sem animação)."""
+        motion.stop(self._num_anim)
+        self._num_anim = self._num = None
         self.big.setText(text)
         set_css(self.big, f"color:{color or T.text};")
+
+    def set_value(self, value, unit="", color=None, nd=0):
+        """Número com a unidade menor ao lado; anima a contagem a partir do valor anterior."""
+        if value is None:
+            self.set_big("—")
+            return
+        set_css(self.big, f"color:{color or T.text};")
+        start = self._num if self._num is not None else value
+        motion.stop(self._num_anim)
+        self._num_anim = None
+        self._unit, self._nd = unit, nd
+
+        def show(v):
+            self._num = v
+            u = f"<span style='font-size:13pt; color:{T.muted}'>{unit}</span>" if unit else ""
+            self.big.setText(f"{v:.{nd}f}{u}")
+        if not self.isVisible() or abs(value - start) < 10 ** -nd:
+            show(value)
+        else:
+            self._num_anim = motion.tween(self, start, value, motion.SLOW, show)
+
+    # ---- realce sob o mouse
+    def enterEvent(self, ev):
+        self._animate_hover(1.0)
+        super().enterEvent(ev)
+
+    def leaveEvent(self, ev):
+        self._animate_hover(0.0)
+        super().leaveEvent(ev)
+
+    def _animate_hover(self, to):
+        motion.stop(self._hover_anim)
+        self._hover_anim = motion.tween(self, self._hover, to, motion.FAST * 2,
+                                        lambda v: (setattr(self, "_hover", v), self.update()))
+
+    def paintEvent(self, ev):
+        super().paintEvent(ev)
+        if self._hover <= 0.01:
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        c = tcolor(self.color)
+        c.setAlphaF(0.55 * self._hover)
+        p.setPen(QPen(c, 1.2))
+        p.setBrush(Qt.NoBrush)
+        p.drawRoundedRect(QRectF(self.rect()).adjusted(0.6, 0.6, -0.6, -0.6), 10, 10)
+        p.end()
+
+
+class _Dot(QWidget):
+    """Bolinha colorida do cartão (desenhada: nítida em qualquer escala)."""
+
+    def __init__(self, color):
+        super().__init__()
+        self.color = color
+        self.setFixedSize(10, 10)
+
+    def paintEvent(self, ev):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(Qt.NoPen)
+        p.setBrush(tcolor(self.color))
+        p.drawEllipse(QRectF(1, 1, 8, 8))
+        p.end()
 
 
 class InfoGroup(QGroupBox):
@@ -192,8 +361,8 @@ class InfoGroup(QGroupBox):
     def __init__(self, title, cols=1):
         super().__init__(title)
         self.grid = QGridLayout(self)
-        self.grid.setContentsMargins(12, 18, 12, 10)
-        self.grid.setHorizontalSpacing(10)
+        self.grid.setContentsMargins(14, 18, 14, 12)
+        self.grid.setHorizontalSpacing(12)
         self.grid.setVerticalSpacing(6)
         self.cols = cols
         self.fields = {}
@@ -241,6 +410,13 @@ def bar(color=None, h=None, usage=False):
     b = UsageBar(usage=usage)
     b.setRange(0, 1000)
     return b
+
+
+def animate_tabs(tabs):
+    """A página de um QTabWidget surge suavemente ao trocar de aba."""
+    tabs.currentChanged.connect(lambda _i: tabs.isVisible() and motion.fade_in(tabs.currentWidget()))
+    tabs.setDocumentMode(True)
+    return tabs
 
 
 def scroll(widget):

@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QGroupBox, QHBoxLayout, QHeade
 from core import hwinfo as hw
 from core import devices
 from core.hwinfo import human_bytes
-from ui.common import rate_text
+from ui.common import animate_tabs, rate_text
 from ui.common import InfoGroup, Sparkline, bar, fmt, scroll
 from ui.kit import CauseBox
 from ui.theme import T, themed
@@ -28,6 +28,7 @@ class DevicesTab(QWidget):
         L.setContentsMargins(14, 10, 14, 14)
         self.sub = QTabWidget()
         self.sub.setObjectName("subtabs")
+        animate_tabs(self.sub)
         L.addWidget(self.sub)
         self._build_net()
         self._build_bat()

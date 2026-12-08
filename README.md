@@ -9,8 +9,8 @@ CrystalDiskInfo e HD Tune — num único AppImage.
 
 ![Visão geral](docs/img/visao-geral.png)
 
-A interface segue o KDE (Breeze): barra lateral com ícones e o esquema de cores do sistema,
-claro ou escuro.
+A interface segue o KDE no visual do Plasma 6: barra lateral com busca, o esquema de cores do
+sistema (claro ou escuro), a cor de destaque, a fonte e os ícones, com animações discretas.
 
 ## Capturas de tela
 
@@ -60,7 +60,8 @@ Se aparecer erro de FUSE, instale `fuse2` (Arch) / `libfuse2` (Ubuntu) ou rode c
 - **Dispositivos** — rede e Wi-Fi, bateria, ventoinhas (com nomes editáveis), USB e áudio.
 - **Estresse** — carga de CPU/RAM com temperatura, clock, potência, detecção de queda de clock e parada automática.
 - **Sistema** — distribuição, kernel, ambiente gráfico e swap (zram, zswap, swappiness).
-- **Visual** — interface no estilo do KDE (Breeze): barra lateral com ícones, segue o esquema de cores claro ou escuro, a cor de destaque, a fonte e os ícones do sistema.
+- **Visual** — interface no estilo do Plasma 6 (Breeze): barra lateral com busca, segue o esquema de cores claro ou escuro, a cor de destaque, a fonte e os ícones do sistema; animações discretas (desligue com `HWSCOPE_NO_ANIM=1`).
+- **Atalhos** — Ctrl+F pesquisa páginas, Ctrl+1…9 troca de página, F5 atualiza, Ctrl+D abre o Diagnóstico, Ctrl+E exporta e Ctrl+/ mostra todos os atalhos.
 
 ## Modo administrador
 
@@ -108,7 +109,8 @@ O botão **Diagnóstico** verifica tudo e mostra o comando de instalação para 
       rootbroker.py      processo do Modo administrador
       cpudb.py gpudb.py  bases de codinomes de CPU e de chips de GPU
       surface.py diskbench.py stress.py   verificação de superfície, teste de velocidade, estresse
-    ui/                interface (PySide6), uma aba por arquivo, tema Breeze em ui/theme.py
+    ui/                interface (PySide6), uma aba por arquivo; tema Breeze em ui/theme.py,
+                       animações em ui/motion.py e barra lateral em ui/nav.py
     data/              pci.ids, usb.ids, fabricantes JEDEC e ícones Breeze de reserva (data/icons)
     tests/             testes com um PC simulado (tests/fakesys.py)
     tools/             gerar capturas de tela, ícone e enxugar o PySide6

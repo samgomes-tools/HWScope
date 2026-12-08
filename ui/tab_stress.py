@@ -306,7 +306,7 @@ class StressTab(QWidget):
         c = QColor(col)
         self.banner.setText(f"{verdict}\n" + " · ".join(parts))
         self.banner.setStyleSheet(f"background:rgba({c.red()},{c.green()},{c.blue()},40); border:1px solid {col};"
-                                  f"color:{col}; border-radius:2px; padding:8px 12px; font-weight:600;")
+                                  f"color:{col}; border-radius:10px; padding:8px 12px; font-weight:600;")
         self.banner.show()
         self.st.set("Estado", reason, col)
         self.bar.setFormat("encerrado")

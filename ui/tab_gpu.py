@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QGroupBox, QHBoxLay
                                QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
 from core.hwinfo import human_bytes
-from ui.common import InfoGroup, Sparkline, fmt, scroll, temp_color
+from ui.common import InfoGroup, Sparkline, animate_tabs, fmt, scroll, temp_color
 from ui.theme import T, themed
 
 
@@ -138,6 +138,7 @@ class GpuTab(QWidget):
         L.addWidget(self.header)
         self.sub = QTabWidget()
         self.sub.setObjectName("subtabs")
+        animate_tabs(self.sub)
         L.addWidget(self.sub, 1)
 
         # --- Placa de vídeo (GPU-Z principal)

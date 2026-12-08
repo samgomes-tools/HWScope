@@ -9,6 +9,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPixmap, QPolygonF
 from PySide6.QtWidgets import (QCheckBox, QDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy,
                                QVBoxLayout, QWidget)
 
+from ui import motion
 from ui.theme import T, icon, mix
 
 
@@ -76,6 +77,8 @@ class UsageBar(QWidget):
         super().__init__(parent)
         self.usage = usage
         self._min, self._max, self._val = 0, 1000, 0
+        self._shown = 0.0          # valor desenhado (acompanha _val com animação)
+        self._anim = None
         self._colors = None
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -94,8 +97,24 @@ class UsageBar(QWidget):
         self._track.update()
 
     def setValue(self, v):
-        self._val = max(self._min, min(self._max, int(v)))
+        v = max(self._min, min(self._max, int(v)))
+        if v == self._val and self._anim is None:
+            return
+        self._val = v
+        motion.stop(self._anim)
+        if not self.isVisible():
+            self._shown = float(v)
+            self._anim = None
+            self._track.update()
+            return
+        self._anim = motion.tween(self, self._shown, v, motion.NORMAL, self._step, self._done)
+
+    def _step(self, v):
+        self._shown = v
         self._track.update()
+
+    def _done(self):
+        self._anim = None
 
     def value(self):
         return self._val
@@ -120,6 +139,9 @@ class UsageBar(QWidget):
     def frac(self):
         return (self._val - self._min) / (self._max - self._min)
 
+    def shown_frac(self):
+        return max(0.0, min(1.0, (self._shown - self._min) / (self._max - self._min)))
+
 
 class _Track(QWidget):
     def __init__(self, bar):
@@ -133,15 +155,15 @@ class _Track(QWidget):
         p.setRenderHint(QPainter.Antialiasing)
         r = QRectF(self.rect())
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(mix(T.window, T.text, 0.16)))
+        p.setBrush(QColor(mix(T.window, T.text, 0.13)))
         p.drawRoundedRect(r, 3, 3)
-        f = self.bar.frac()
-        if f <= 0:
+        f = self.bar.shown_frac()
+        if f <= 0.001:
             return
         if self.bar._colors:
             c = self.bar._colors[0]
         else:
-            c = T.bad if self.bar.usage and f > 0.9 else T.accent
+            c = T.bad if self.bar.usage and self.bar.frac() > 0.9 else T.accent
         p.setBrush(QColor(c))
         p.drawRoundedRect(QRectF(r.x(), r.y(), max(r.width() * f, 6), r.height()), 3, 3)
 
