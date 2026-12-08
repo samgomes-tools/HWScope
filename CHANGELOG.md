@@ -1,6 +1,10 @@
 # Histórico de versões
 
 ## 1.1.0
+- **Atualização automática pelo GitHub**: ao abrir, o HWScope consulta a última release publicada.
+  Se houver versão nova, mostra um aviso com as novidades e, com um clique, baixa o AppImage, confere
+  o arquivo (tamanho, SHA-256 informado pelo GitHub e formato) e substitui o atual; depois é só
+  reiniciar. Dá para ignorar uma versão ou desligar a verificação no menu (☰).
 - **Visual renovado no estilo do Plasma 6**, mantendo o tema do KDE (cores, cor de destaque, fonte e
   ícones do sistema): cantos arredondados, cartões com mais respiro, campos sem moldura, abas internas
   em "pílula", tabelas mais limpas e barras de rolagem finas.

@@ -269,7 +269,7 @@ QFrame#Banner {{ background: {rgba(T.warn, 0.12)}; border: 1px solid {rgba(T.war
 QFrame#Cause {{ background: {rgba(T.accent, 0.09)}; border: 1px solid {rgba(T.accent, 0.40)}; border-radius: {rf}; }}
 QFrame#Cause[level="warn"] {{ background: {rgba(T.warn, 0.11)}; border-color: {rgba(T.warn, 0.45)}; }}
 QFrame#Cause[level="bad"] {{ background: {rgba(T.bad, 0.11)}; border-color: {rgba(T.bad, 0.45)}; }}
-QFrame#Cause QLabel, QFrame#Cause QWidget {{ background: transparent; }}
+QFrame#Cause QLabel {{ background: transparent; }}
 QLabel#causeTitle {{ font-weight: 600; }}
 QLabel#causeEvidence {{ color: {T.muted}; font-family: {MONO}; font-size: 8.5pt; }}
 QToolButton#bannerClose {{ color: {T.muted}; min-height: 24px; min-width: 24px; padding: 0; border-radius: 12px; }}

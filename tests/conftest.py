@@ -15,4 +15,5 @@ FAKE_ROOT = fakesys.build(os.path.join(_TMP, "root"))
 os.environ["HWSCOPE_ROOT"] = FAKE_ROOT
 os.environ["HWSCOPE_PCI_IDS"] = os.path.join(os.path.dirname(HERE), "data", "pci.ids")
 os.environ["XDG_CONFIG_HOME"] = os.path.join(_TMP, "config")
+os.environ["HWSCOPE_NO_UPDATE"] = "1"   # os testes não consultam o GitHub
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")

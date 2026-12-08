@@ -44,6 +44,10 @@ sistema (claro ou escuro), a cor de destaque, a fonte e os ícones, com animaç�
        chmod +x HWScope-x86_64.AppImage
        ./HWScope-x86_64.AppImage
 
+**Atualizações:** ao abrir, o HWScope consulta a página de releases do GitHub e avisa quando há
+versão nova; um clique baixa e instala o AppImage novo (com conferência do SHA-256). A verificação
+pode ser desligada no menu ☰ → “Procurar atualizações ao abrir”.
+
 Requer x86_64 com glibc 2.28+ (Arch, Ubuntu 20.04+, Debian 10+, Fedora 29+, Mint 20+).
 Se aparecer erro de FUSE, instale `fuse2` (Arch) / `libfuse2` (Ubuntu) ou rode com
 `--appimage-extract-and-run`.
@@ -108,6 +112,7 @@ O botão **Diagnóstico** verifica tudo e mostra o comando de instalação para 
       rootbroker.py      processo do Modo administrador
       cpudb.py gpudb.py  bases de codinomes de CPU e de chips de GPU
       surface.py diskbench.py stress.py   verificação de superfície, teste de velocidade, estresse
+      updater.py         atualização automática pelas releases do GitHub
     ui/                interface (PySide6), uma aba por arquivo; tema Breeze em ui/theme.py,
                        animações em ui/motion.py e barra lateral em ui/nav.py
     data/              pci.ids, usb.ids, fabricantes JEDEC e ícones Breeze de reserva (data/icons)

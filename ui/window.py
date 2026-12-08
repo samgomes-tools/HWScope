@@ -18,8 +18,9 @@ from ui.collector import Collector
 from ui.common import ADMIN
 from ui.diag_dialog import show_diagnostics
 from ui.kit import btn, message
-from ui.meta import APP_NAME, HERE
+from ui.meta import APP_NAME, APP_VERSION, HERE
 from ui.nav import Sidebar
+from ui.update import UpdateCheck, UpdateDialog, restart, show_uptodate
 from ui.settings import load_settings, save_settings
 from ui.tab_board import BoardTab, SystemTab
 from ui.tab_cpu import CachesTab, CpuTab
@@ -124,6 +125,13 @@ class MainWindow(QMainWindow):
         self.menu = QMenu(self.menu_btn)
         self.act_diag = self._action(self.menu, "Diagnóstico…", "tools-report-bug", self.show_diag)
         self.act_export = self._action(self.menu, "Exportar relatório…", "document-export", self.export)
+        self.menu.addSeparator()
+        self.act_update = self._action(self.menu, "Procurar atualizações…", "view-refresh",
+                                       lambda: self.check_updates(manual=True))
+        self.act_auto_update = self._action(self.menu, "Procurar atualizações ao abrir", None,
+                                            self._toggle_auto_update)
+        self.act_auto_update.setCheckable(True)
+        self.act_auto_update.setChecked(load_settings().get("auto_update", True))
         self.act_about = self._action(self.menu, f"Sobre o {APP_NAME}", "help-about", self.about)
         self.menu.addSeparator()
         self._action(self.menu, "Sair", "application-exit", self.close)
@@ -221,6 +229,7 @@ class MainWindow(QMainWindow):
         rl.setSpacing(0)
         rl.addWidget(phead)
         rl.addWidget(self.banner_wrap)
+        rl.addWidget(self._build_update_bar())
         rl.addWidget(self.tabs, 1)
         central = QWidget()
         cl = QHBoxLayout(central)
@@ -272,7 +281,7 @@ class MainWindow(QMainWindow):
             motion.fade_in(self.tabs.currentWidget())
 
     def _action(self, menu, text, icon_name, slot):
-        a = QAction(icon(icon_name), text, self)
+        a = QAction(icon(icon_name) if icon_name else QIcon(), text, self)
         a.triggered.connect(slot)
         menu.addAction(a)
         return a
@@ -551,6 +560,86 @@ class MainWindow(QMainWindow):
         if self.admin.active:
             self._run_admin_tasks(("smart",))
         self.status.setText("Atualizando…")
+
+    # ---------------------------------------------------------------- atualizações (GitHub)
+    def _build_update_bar(self):
+        """Aviso embutido de versão nova (fica escondido até haver uma)."""
+        box = QFrame()
+        box.setObjectName("Cause")
+        box.setProperty("level", "info")
+        bl = QHBoxLayout(box)
+        bl.setContentsMargins(12, 8, 8, 8)
+        bl.setSpacing(10)
+        ic = QLabel()
+        ic.setPixmap(icon("dialog-information").pixmap(22, 22))
+        bl.addWidget(ic, 0, Qt.AlignVCenter)
+        self.update_text = QLabel("")
+        self.update_text.setWordWrap(True)
+        bl.addWidget(self.update_text, 1)
+        bl.addWidget(btn("Ver novidades", "green", self._open_update))
+        close = QToolButton()
+        close.setIcon(icon("window-close", "dialog-close"))
+        if close.icon().isNull():
+            close.setText("✕")
+        close.setObjectName("bannerClose")
+        close.setToolTip("Fechar")
+        close.clicked.connect(lambda: motion.reveal(self.update_wrap, False))
+        bl.addWidget(close)
+        self.update_wrap = QWidget()
+        wl = QVBoxLayout(self.update_wrap)
+        wl.setContentsMargins(16, 12, 16, 2)
+        wl.addWidget(box)
+        self.update_wrap.hide()
+        self._update_info = None
+        self._update_check = None
+        if load_settings().get("auto_update", True) and not os.environ.get("HWSCOPE_NO_UPDATE") \
+                and not os.environ.get("HWSCOPE_SCREENSHOT"):
+            QTimer.singleShot(6000, self.check_updates)
+        return self.update_wrap
+
+    def _toggle_auto_update(self, on):
+        save_settings(auto_update=bool(on))
+
+    def check_updates(self, manual=False):
+        """Consulta a última release no GitHub em segundo plano. manual=True também avisa quando
+        não há nada novo ou quando a consulta falha (na verificação automática fica em silêncio)."""
+        if self._update_check is not None and self._update_check.isRunning():
+            return
+        chk = UpdateCheck(self)
+        chk.found.connect(lambda info: self._update_found(info, manual))
+        if manual:
+            self.status.setText("Procurando atualizações…")
+            chk.uptodate.connect(lambda info: (self.status.setText("Nenhuma atualização disponível"),
+                                               show_uptodate(self, info)))
+            chk.failed.connect(lambda t: message(self, "Atualizações", t, "warn"))
+        self._update_check = chk
+        chk.start()
+
+    def _update_found(self, info, manual):
+        self._update_info = info
+        if not manual and load_settings().get("skip_version") == info["version"]:
+            return
+        self.update_text.setText(f"<b>{APP_NAME} {info['version']}</b> está disponível "
+                                 f"(você usa a {APP_VERSION}).")
+        if manual:
+            self._open_update()
+        elif self.update_wrap.isHidden():
+            motion.reveal(self.update_wrap, True)
+
+    def _open_update(self):
+        info = self._update_info
+        if not info:
+            return
+        d = UpdateDialog(self, info)
+        d.skip.connect(lambda v: (save_settings(skip_version=v), self.update_wrap.hide()))
+        d.exec()
+        if d.restart_to:
+            if d.result():
+                restart(d.restart_to)
+                self.close()
+            else:
+                self.update_text.setText(f"<b>{APP_NAME} {info['version']}</b> já foi baixado. "
+                                         "Reinicie para usar a versão nova.")
 
     def about(self):
         AboutDialog(self, admin_active=self.admin.active).exec()
